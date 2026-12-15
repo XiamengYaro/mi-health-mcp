@@ -3,3 +3,8 @@ __pycache__/
 .env
 *.db
 .venv/
+data/
+fnos/app/
+fnos/*.fpk
+*.fpk
+.DS_Store

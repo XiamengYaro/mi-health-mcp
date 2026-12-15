@@ -1,0 +1,12 @@
+.git
+.gitignore
+fnos
+scripts
+docker
+data
+*.fpk
+__pycache__
+*.pyc
+.env
+README.md
+opendeer*

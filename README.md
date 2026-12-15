@@ -4,32 +4,35 @@
 
 ![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?style=for-the-badge&labelColor=444444)
 ![MCP](https://img.shields.io/badge/MCP-1.28.1-6B4FBB?style=for-the-badge&labelColor=444444)
-![Hermes](https://img.shields.io/badge/Hermes-Agent-FF612E?style=for-the-badge&labelColor=444444)
+![Docker](https://img.shields.io/badge/Docker-ready-2496ED?style=for-the-badge&labelColor=444444)
+![fnOS](https://img.shields.io/badge/fnOS-fpk-FF612E?style=for-the-badge&labelColor=444444)
 ![License](https://img.shields.io/badge/license-MIT-444444?style=for-the-badge) <br />
 
 [快速开始](#快速开始) |
-[支持平台与环境](#支持平台与环境) |
+[扫码登录与面板](#扫码登录与-web-面板) |
 [工具总览](#工具总览) |
 [架构](#架构) |
+[飞牛-fnos](#飞牛-fnos-安装) |
 [常见问题](#常见问题)
-  
+
 [开源许可](LICENSE)
 
 </div>
 
-**mi-health-mcp** 把**小米运动健康（Mi Fitness）**的个人数据包装成 **MCP 工具**，让 Hermes Agent（以及任何 MCP 客户端）能直接查询和记录体重、步数、卡路里、睡眠、心率、压力、运动、饮食与能量缺口。
+**mi-health-mcp** 把**小米运动健康（Mi Fitness）**的个人数据打包成一个自托管的服务：**扫码登录小米账号 → 同步到本地 SQLite → 通过 MCP 工具交给 Hermes Agent / 任何 MCP 客户端**，同时自带 **Web 控制台**、**Docker 镜像**和**飞牛 fnOS 安装包**。
 
-> **使用说明与免责声明**：本项目面向**本人自用**的个人健康数据。数据来自你自己的 `mi-sync` 服务，不上传任何第三方云、不监听端口；请不要把令牌或服务暴露到公网，也不要把本工具用于他人数据。
+> **使用说明与免责声明**：本项目面向**本人自用**的个人健康数据。数据和会话只保存在你自己的机器上（`MI_SYNC_TOKEN` / `.mifit/session.json` 即账号级凭据），请勿暴露公网，也不要用于他人数据。
 
 ## 支持平台与环境
 
 | 组件 | 版本 | 支持情况 | 说明 |
 |---|---|---|---|
-| 运行环境 | Python **3.12+** | ✓ 完整支持 | 建议独立 venv |
-| MCP SDK | `mcp==1.28.1` | ✓ 完整支持 | 服务端用 FastMCP 1.x；mcp 2.x 已改名 `MCPServer`，不兼容 |
-| `mi-sync`（数据源） | 任意（默认 `http://127.0.0.1:18787`） | ✓ 必需 | 提供花名册式 HTTP API + SQLite；`health_*` 工具全部依赖它 |
-| Hermes Agent | 任意支持 MCP 的版本 | ✓ 完整支持 | 需安装 `[mcp]` extra，见「常见问题」 |
-| 其他 MCP 客户端 | 任意 stdio MCP 客户端 | △ 可选 | Claude Desktop / Cursor 等按标准 stdio 接入即可 |
+| 运行环境 | Python **3.12+** | ✓ 完整支持 | 服务与 MCP 各用一个 venv（依赖冲突见「常见问题」） |
+| 数据源 | 小米运动健康账号 | ✓ 必需 | 通过 `mifit` 协议库直连小米云，扫码登录 |
+| Hermes Agent | 任意支持 MCP 的版本 | ✓ 完整支持 | 需装 `[mcp]` extra，见「常见问题」 |
+| **Docker** | 任意 compose v2 | ✓ 完整支持 | `docker compose up -d --build` |
+| **飞牛 fnOS** | **≥ 1.1.3100**（需 python312 运行时） | ✓ 完整支持 | 原生应用，打包为 `.fpk`，桌面入口打开控制台 |
+| 其他 MCP 客户端 | 任意 stdio MCP 客户端 | △ 可选 | Claude Desktop / Cursor 等标准 stdio 接入 |
 
 **✓ 完整支持**：核心功能依赖，按「快速开始」部署。
 
@@ -37,84 +40,94 @@
 
 ## 这是什么
 
-**mi-health-mcp** 是「小米运动健康数据」与 **Hermes Agent** 之间的那一层 **MCP 工具**。它不采集数据、不存数据、不做同步——
-这些都由旁边的 `mi-sync` 完成；它只负责把数据**组织成 Agent 会用的工具**，并在工具描述里写清「哪些数字不能编」。
+**mi-health-mcp** 是给**你自己**的健康数据做的一套**本地数据底座 + MCP 工具**。数据从手环/体脂秤 → 小米云 → 你的 NAS，之后归你：
 
 ```
-Hermes / MCP 客户端
-        │  stdio MCP（JSON-RPC 2.0）
-        ▼
-   mcp_server.py          ← 本仓库
-        │  HTTP + X-Auth-Token
-        ▼
-   mi-sync（127.0.0.1:18787）
-        │  SQLite + 小米云增量同步
-        ▼
-  小米云（步数/心率/血氧/睡眠/体重/运动/压力）
-  + 本地 intake（Chopstats 导入 / 拍照识别 / 手工记录）
+手环 / 体脂秤 ──蓝牙──► 小米运动健康 ──► 小米云
+                                          │  扫码登录（mifit 协议）
+                                          ▼
+                              sync.py（Web 面板 + JSON API + 同步）
+                                 │                    │
+                                 ▼                    ▼
+                            SQLite /data            MCP 工具（stdio）
+                                                 Hermes / Claude / Cursor
 ```
 
-### 为什么用 MCP
+### 为什么是一个服务 + 一个 MCP
 
-Hermes 原生支持 MCP（`hermes mcp add/list/test/remove`），所以接入只需一行注册命令：
-
-- **不改 Hermes 源码**：工具自动出现在 Agent 的工具列表里
-- **不暴露公网端口**：stdio 本地进程，令牌只从本机 `.env` 读
-- **不靠提示词约束**：工具描述里写死几条规则 —— 没记食物不许编缺口、单日体重波动是水分、睡眠超 12h 要提醒合并统计
+- **登录态和数据库集中在一处**：扫码一次，Web 面板、MCP、API 共用同一份会话；多个客户端不用重复登录
+- **MCP 只做薄封装**：`mcp_server.py` 只把 HTTP API 转成工具，换客户端不用改数据层
+- **不暴露公网**：Web 面板与 API 都在局域网；MCP 走 stdio，令牌只在本机
+- **防幻觉规则写进工具描述**：没记食物不许编缺口、单日体重波动是水分、睡眠超 12h 要提醒合并统计
 
 ---
 
 ## 快速开始
 
-### 环境要求
-
-| 组件 | 要求 |
-|---|---|
-| Python | **3.12+** |
-| `mcp` | **1.28.1**（`requirements.txt` 已锁定） |
-| `mi-sync` | 已在旁边运行，且 `GET /api/today` 可访问 |
-
-### 第一步：起 `mi-sync`（数据源）
-
-本仓库不含数据服务。`mi-sync` 在你的 NAS 上常驻，默认 `http://127.0.0.1:18787`：
+### 方式 A：Docker（推荐）
 
 ```bash
-curl -H "X-Auth-Token: <令牌>" http://127.0.0.1:18787/api/today | head
+git clone https://git.xmcraft.cn/Xiameng/mi-health-mcp.git
+cd mi-health-mcp
+docker compose up -d --build
 ```
 
-确认能拿到数据后再往下；`health_*` 工具只是它的薄封装。
+打开 `http://<NAS的IP>:18787/` → 点「生成二维码」→ 用手机上的**小米运动健康**扫码 → 看到「已登录」后点「全量同步」。
 
-### 第二步：装本服务
+- 数据在 `./data`（SQLite + 小米会话），备份这一层即可
+- 可选：在 `.env` 写 `MI_SYNC_TOKEN=一串随机字符` 开启接口令牌（默认局域网免令牌）
+- MCP 接入：
+  ```bash
+  docker exec -i mi-health-mcp /opt/venv-mcp/bin/python /app/mcp_server.py
+  ```
+
+### 方式 B：飞牛 fnOS 安装包（.fpk）
 
 ```bash
-python3.12 -m venv venv
-./venv/bin/pip install -r requirements.txt
+# 在开发机打本地调试包（--nosign，不能上架）
+FNPACK_BIN=/path/to/fnpack bash scripts/build_fpk.sh
+# 产物：fnos/mihealthmcp.fpk
 ```
 
-写 `.env`（不要提交）：
+在飞牛「应用中心 → 手动安装」上传 `mihealthmcp.fpk`。安装后桌面出现「小米健康 MCP」图标，打开即是控制台；首次启动会自动创建 Python venv 并安装依赖（需能访问 pip 源）。
 
-```ini
-MI_SYNC_BASE=http://127.0.0.1:18787
-MI_SYNC_TOKEN=你的令牌
+详见下方[飞牛 fnOS 安装](#飞牛-fnos-安装)。
+
+### 方式 C：本地直接跑
+
+```bash
+cd mi-health-mcp
+python3.12 -m venv venv && ./venv/bin/pip install -r app/requirements.txt
+python3.12 -m venv venv-mcp && ./venv-mcp/bin/pip install -r app/requirements-mcp.txt
+
+MI_SYNC_DB=./data/mi.db ./venv/bin/python app/sync.py serve --host 127.0.0.1 --port 18787
+# 浏览器打开 http://127.0.0.1:18787/
 ```
 
-或者用环境变量覆盖。
+环境变量：
 
-### 第三步：接入 Hermes
+| 变量 | 默认 | 说明 |
+|---|---|---|
+| `MI_SYNC_DB` | `app/data/mi.db` | SQLite 路径 |
+| `MI_SYNC_TOKEN` | 空 | 接口令牌；空 = 局域网免令牌 |
+| `HOME` | 当前用户 | 小米会话存 `$HOME/.mifit/session.json` |
+| `MI_AI_BASE` / `MI_AI_KEY` / `MI_AI_MODEL` / `MI_AI_VISION_MODEL` | 空 | OpenAI 兼容端点：AI 周报 / 估热量 / 拍照识别（可选） |
+| `MI_SYNC_BASE` | `http://127.0.0.1:18787` | MCP 服务端访问 API 的地址 |
+
+### 接入 Hermes Agent
+
+Hermes 原生支持 MCP（需先给它装 `mcp==1.28.1` extra）：
 
 ```bash
 export PATH=$HOME/.hermes/hermes-agent/venv/bin:$PATH
 hermes mcp add mi-health \
-  --command /path/to/venv/bin/python \
-  --args /path/to/mcp_server.py \
+  --command /path/to/venv-mcp/bin/python \
+  --args /path/to/app/mcp_server.py \
   --connect-timeout 30
 ```
 
-`hermes mcp add` 会先连接服务器列出工具，再**交互式**问"启用哪些"——非交互时喂 `y`：
-
-```bash
-printf "y\n" | hermes mcp add mi-health --command ... --args ...
-```
+> `hermes mcp add` 会先连服务器列出工具，再**交互式**问"启用哪些"——非交互时喂 `y`：
+> `printf "y\n" | hermes mcp add mi-health ...`
 
 验证：
 
@@ -132,8 +145,8 @@ hermes -z "用 mi-health 工具查我今天的步数和静息心率"
 {
   "mcpServers": {
     "mi-health": {
-      "command": "/path/to/venv/bin/python",
-      "args": ["/path/to/mcp_server.py"],
+      "command": "/path/to/venv-mcp/bin/python",
+      "args": ["/path/to/app/mcp_server.py"],
       "env": { "MI_SYNC_BASE": "http://127.0.0.1:18787", "MI_SYNC_TOKEN": "你的令牌" }
     }
   }
@@ -142,9 +155,38 @@ hermes -z "用 mi-health 工具查我今天的步数和静息心率"
 
 ---
 
+## 扫码登录与 Web 面板
+
+打开 `http://<host>:18787/`（`/panel` 同）即是控制台：
+
+| 区块 | 能做什么 |
+|---|---|
+| **扫码登录** | 点「生成二维码」→ 页面显示二维码（服务端代理小米图片，自动刷新）→ 手机**小米运动健康**扫一扫确认 → 状态变「已登录」。二维码约 2 分钟过期，**自动换新码**，不用手点 |
+| **今日概览** | 步数 / 活动 / 摄入 / 缺口 / 睡眠 / 体重（与 MCP `health_today` 同源） |
+| **同步** | 「全量同步」（含心率日汇总、压力、体重、运动，约 10s）与「热域同步」（约 4s）；下方列出每个数据域条数与最后同步时间 |
+| **接入 MCP** | 一键复制现成的 `mcpServers` 配置（含当前地址与令牌） |
+
+- 页面本身是**静态壳**，不含数据；有令牌时在页面顶部输入一次（存浏览器 `localStorage`），之后自动带上
+- 另外还保留了数据**看板**：`/dashboard`（心跳曲线、睡眠阶段时间线、7 天步数；同样需要令牌）
+
+### 相关接口
+
+```bash
+POST /api/login/start     # 开始扫码登录（返回 state / login_url / qr_image）
+GET  /api/login/status    # 轮询：starting → waiting → ok / failed / idle
+GET  /api/login/qr        # 代理小米二维码图片（仅 account.xiaomi.com）
+POST /api/login/cancel    # 取消
+GET  /api/status          # 登录状态、上次同步、各域条数、AI 是否配置
+GET  /api/ping            # 存活检查（免令牌；带 requires_token 标记）
+```
+
+> 登录会在后台启动 `sync.py login` 子进程；二维码过期后自动重启一次（直到成功或取消）。
+
+---
+
 ## 工具总览
 
-> 11 个工具：**只读 8 个，写入仅 2 个**（`log_meal` / `log_weight`），另有一个摄入明细查询。
+> 11 个 MCP 工具：**只读 8 个，写入仅 2 个**（`log_meal` / `log_weight`），另有一个摄入明细查询。
 
 ### 给 Agent（只读）
 
@@ -155,7 +197,7 @@ hermes -z "用 mi-health 工具查我今天的步数和静息心率"
 | `health_weights(days)` | 体重历史（日期 + kg + BMI），按时间升序 |
 | `health_workouts(days)` | 运动记录：中文类型映射、时长、距离、平均/最大心率、消耗 |
 | `health_sleep(days)` | 睡眠时长与分期；>12 小时会标注"云端可能合并多段睡眠" |
-| `health_insight(days, question)` | AI 周报 / 追问（由 `mi-sync` 侧调模型） |
+| `health_insight(days, question)` | AI 周报 / 追问（由服务端调模型） |
 | `health_sync()` | 触发一次小米云增量同步（约 3–5 秒），问"现在最新"前先调它 |
 | `food_estimate(text)` | 按文字估算一餐热量（模型 + 本地食物表兜底） |
 
@@ -183,35 +225,104 @@ hermes -z "用 mi-health 工具查我今天的步数和静息心率"
 
 ```
 mi-health-mcp/
-├── mcp_server.py        MCP 服务端（FastMCP 1.x，stdio，11 个工具）
-├── requirements.txt     mcp==1.28.1
-├── README.md
-└── LICENSE              MIT
+├── app/                     # 运行时（服务 + MCP），Docker 与 fnOS 共用
+│   ├── sync.py              # Web 面板 + JSON API + 小米云同步 + 扫码登录管理
+│   ├── panel.py             # Web 控制台页面
+│   ├── dashboard.py         # 数据看板（/dashboard）
+│   ├── food_ai.py           # 文字/照片估热量（提示词移植自 Chopstats, MIT）
+│   ├── mcp_server.py        # MCP 工具（stdio，FastMCP 1.x）
+│   ├── requirements.txt     # mifit==0.4.0（服务）
+│   ├── requirements-mcp.txt # mcp==1.28.1（MCP 服务端）
+│   └── ui/                  # fnOS 桌面入口（config + 图标）
+├── fnos/                    # fpk 打包根目录
+│   ├── manifest             # appname/version/platform/install_dep_apps=python312…
+│   ├── config/privilege     # run-as=package，专用用户 mihealthmcp
+│   ├── config/resource      # 数据共享声明（本应用不占共享目录）
+│   ├── cmd/                 # 9 个生命周期脚本（install/upgrade/uninstall/config + main）
+│   ├── wizard/              # 安装向导（无字段）
+│   ├── ICON.PNG / ICON_256.PNG
+│   └── app/                 # 由 scripts/build_fpk.sh 从 app/ 复制
+├── Dockerfile
+├── docker-compose.yml
+├── scripts/build_fpk.sh
+└── README.md
 ```
 
-运行时只做三件事：
+> Docker 镜像里服务用系统 Python（`mifit` 会带 mcp 2.x），MCP 服务端单独装在 `/opt/venv-mcp`（mcp 1.28.1）——两者不能装进同一个环境，见 FAQ。
 
-1. 从环境变量 / `.env` 读 `MI_SYNC_BASE` 与 `MI_SYNC_TOKEN`
-2. 把 11 个工具函数转成对 `mi-sync` 的 HTTP 请求（`/api/today`、`/api/records`、`/api/intake`、`/api/insight`、`/api/sync`、`/api/food/estimate`）
-3. 把返回的 JSON 整理成 Agent 好读的文本（日期统一成 `YYYY-MM-DD`，运动类型映射成中文）
+---
 
-### 几个设计取舍
+## 飞牛 fnOS 安装
 
-- **只读为主**：写入只有 `log_meal` / `log_weight`，不给 Agent 更大的权限
-- **日期兜底**：部分记录只有 `epoch_s` 没有 `date`，`_day_of()` 统一推导，空值跳过（修过 `None < str` 排序崩溃）
-- **运动类型**：按小米 miwear 运动类型常量映射（2 健走、3 室内跑步、6 户外骑行、1 户外跑步、4 登山…），未知才保留 `运动#N`
-- **令牌不进仓库**：`.env` 在 `.gitignore` 里；仓库里没有任何密钥
+按照[飞牛应用开放平台官方文档](https://developer.fnnas.com/docs/guide/)（应用框架 / Manifest / 环境变量 / 应用入口 / fnpack）实现，**原生应用**（不依赖 Docker 镜像仓库）。
+
+### 包结构（按官方规范）
+
+| 文件 | 作用 |
+|---|---|
+| `manifest` | `appname=mihealthmcp` · `version=1.0.0` · `platform=all` · `install_dep_apps=python312` · `service_port=18787` · `ctl_stop=true` · `os_min_version=1.1.3100` |
+| `config/privilege` | `run-as: package`，专用用户 `mihealthmcp` |
+| `config/resource` | 声明 `data-share`（本应用不占用共享目录，数据写在应用自己的 `var` 目录） |
+| `app/ui/config` | 桌面入口：`type: iframe`、`protocol: http`、`port: 18787`、`url: /`、`allUsers: true` |
+| `cmd/*`（9 个） | 安装前/后、升级前/后、卸载前/后、配置前/后 + `main`（start/stop/status） |
+| `app/` | 运行文件（`sync.py` 等），打包时复制 |
+
+### 生命周期脚本 `cmd/main`
+
+- **start**：用 fnOS 的 `python312` 运行时在 `${TRIM_PKGVAR}/venv` 建虚拟环境，安装 `mifit`（服务）与 `${TRIM_PKGVAR}/venv-mcp` 里的 `mcp==1.28.1`（MCP）；随后启动
+  `sync.py serve --host 0.0.0.0 --port ${TRIM_SERVICE_PORT}`，数据写到 `${TRIM_PKGVAR}/mi.db`，会话写到 `${TRIM_PKGVAR}/.mifit`（`HOME` 指向应用数据目录）
+- **stop**：按 `${TRIM_PKGVAR}/app.pid` 先 TERM 再 KILL
+- **status**：进程在 → `exit 0`；不在 → `exit 3`
+- 首次启动需要联网装 pip 依赖；失败会把提示写到 `${TRIM_TEMP_LOGFILE}`（应用中心可见）
+
+> 环境变量使用 `TRIM_APPDEST` / `TRIM_PKGVAR` / `TRIM_PKGETC` / `TRIM_SERVICE_PORT` / `TRIM_SYS_TIMEZONE`，不硬编码 `/var/apps/...`。
+
+### 构建与安装
+
+```bash
+# 1) 下载官方 fnpack（macOS Apple Silicon 示例）
+curl -LO https://static2.fnnas.com/fnpack/fnpack-1.3.4-darwin-arm64
+chmod +x fnpack-1.3.4-darwin-arm64 && mv fnpack-1.3.4-darwin-arm64 fnpack
+
+# 2) 打包（本地调试，--nosign）
+FNPACK_BIN=$(pwd)/fnpack bash scripts/build_fpk.sh
+# → fnos/mihealthmcp.fpk
+
+# 3) 飞牛：应用中心 → 手动安装 → 上传 fpk
+#    安装后桌面出现「小米健康 MCP」→ 打开即控制台 → 扫码登录 → 全量同步
+```
+
+上架需按官方[应用签名](https://developer.fnnas.com/docs/quick-started/app-signing/)申请开发者证书，使用 `fnpack build --key ... --cert ...` 签名；`--nosign` 包只能本机调试。
+
+### 端口与令牌
+
+- 服务监听 `0.0.0.0:18787`（manifest `service_port=18787`，启动前 fnOS 会检查端口占用）
+- 默认**局域网免令牌**；在应用设置里给 `MI_SYNC_TOKEN` 设一个值后，面板顶部输入一次令牌即可（接口同时接受 `X-Auth-Token` 请求头 / `?token=`）
+- MCP 在飞牛上：`MI_SYNC_BASE=http://127.0.0.1:18787`（如果 Hermes 跑在同一台飞牛），`mcp_server.py` 用 `${TRIM_PKGVAR}/venv-mcp/bin/python` 跑
 
 ---
 
 ## 常见问题
 
 <details>
+<summary><b>飞牛安装后应用起不来 / 一直「安装依赖」？</b></summary>
+
+看 `${TRIM_PKGVAR}/app.log`（通常是 `pip` 访问不到源）。可在 `cmd/main` 里设置 `MI_PIP_INDEX_URL` 换镜像；首次启动需要能访问 PyPI（或清华源）。
+另外 `manifest` 里 `install_dep_apps=python312` 依赖 fnOS 的 python312 运行时，系统版本需 ≥ `1.1.3100`。
+</details>
+
+<details>
+<summary><b>扫码后没反应 / 二维码过期？</b></summary>
+
+二维码约 2 分钟有效；页面会自动换新码（后台 `_login_pump` 检测到进程退出且无会话时重试）。若一直不成功，看服务日志：`journalctl --user -u mi-sync`（裸机）或 `${TRIM_PKGVAR}/app.log`（飞牛）。
+登录成功标志是 `~/.mifit/session.json`（飞牛为 `${TRIM_PKGVAR}/.mifit/session.json`）出现。
+</details>
+
+<details>
 <summary><b>某个域（心率日汇总 / 压力 / 体重）一直没新数据？</b></summary>
 
-大概率是 `mi-sync` 的定时同步只跑了"热域"（`sync --only hot`），其他域不更新；
-不是小米云的问题，也不是本 MCP 的问题。判断方法：看 `mi-sync` 的 `kv` 表里 `last:<domain>` 时间戳。
-手动跑一次全量 `sync` 即可回填，并把定时任务改成全量。
+定时同步如果只跑"热域"（`sync --only hot`），其他域不更新；不是小米云的问题。
+判断方法：看 `/api/status` 里各域 `last` 时间戳。面板上点「全量同步」即可回填；定时任务也应为全量。
 </details>
 
 <details>
@@ -230,8 +341,8 @@ pip3 install --target ~/.hermes/hermes-agent/venv/lib/python3.11/site-packages \
 <details>
 <summary><b>`No module named 'mcp.server.fastmcp'`？</b></summary>
 
-你用的是 mcp 2.x —— 它把 `FastMCP` 改名成了 `MCPServer`。本仓库面向 1.x，
-请用独立 venv 安装 `mcp==1.28.1`（`requirements.txt` 已锁定）。
+你用的是 mcp 2.x —— 它把 `FastMCP` 改名成了 `MCPServer`。本仓库的 MCP 服务端面向 1.x，
+请单独用 venv 安装 `mcp==1.28.1`（`app/requirements-mcp.txt`）。服务端（`sync.py`）则用 `mifit` 的 venv。
 </details>
 
 <details>
@@ -245,19 +356,21 @@ pip3 install --target ~/.hermes/hermes-agent/venv/lib/python3.11/site-packages \
 <summary><b>`health_days` 报 `'<' not supported between 'NoneType' and 'str'`？</b></summary>
 
 旧版对 `date` 为空的记录直接排序会炸。当前版本已在 `_day_of()` 里用 `epoch_s` 兜底并跳过空值。
-若仍遇到，检查 `mi-sync` 返回的记录是否缺少 `date` 与 `epoch_s`。
+若仍遇到，检查返回的记录是否缺少 `date` 与 `epoch_s`。
 </details>
 
 ---
 
 ## 路线图
 
-- [x] `v0.1` — 11 个 MCP 工具（今日/逐日/体重/运动/睡眠/周报/同步/估热量/记餐/记体重/摄入明细）
-- [x] `v0.1` — 日期兜底、运动类型中文映射、防幻觉规则写进工具描述
-- [x] `v0.1` — 接入 Hermes（`hermes mcp add`）并跑通真机问答
+- [x] `v0.1` — 11 个 MCP 工具 + 日期兜底 + 运动类型中文映射 + 接入 Hermes
+- [x] `v0.2` — **Web 控制台**（扫码登录 / 今日概览 / 全量·热域同步 / MCP 配置复制）
+- [x] `v0.2` — **Docker**（Dockerfile + docker-compose）
+- [x] `v0.2` — **飞牛 fnOS** 原生 fpk（manifest / privilege / resource / 9 个生命周期脚本 / 桌面入口 / 图标）
 - [ ] 每日健康日报（Hermes cron 定时调 `health_today` + `health_insight`）
 - [ ] 对话式记饭（"刚吃了碗牛肉面" → `log_meal` 自动估）
 - [ ] 主动告警（连续 3 天睡眠 <6h、体重两周不动）
+- [ ] 统一网关入口（`gatewayPrefix`/`gatewaySocket`）与多用户隔离
 
 ---
 
@@ -265,10 +378,12 @@ pip3 install --target ~/.hermes/hermes-agent/venv/lib/python3.11/site-packages \
 
 | 我想… | 去哪 |
 |---|---|
-| 看**服务端代码** | [mcp_server.py](mcp_server.py) |
-| 看**依赖版本** | [requirements.txt](requirements.txt) |
-| 接入 **Hermes** | 上面的「第三步：接入 Hermes」 |
-| 查**工具字段含义** | 上面「工具总览」 |
+| 看**服务端代码** | [app/sync.py](app/sync.py) |
+| 看**控制台页面** | [app/panel.py](app/panel.py) |
+| 看**MCP 工具** | [app/mcp_server.py](app/mcp_server.py) |
+| 用 **Docker** 部署 | [Dockerfile](Dockerfile) · [docker-compose.yml](docker-compose.yml) |
+| 打**飞牛包** | [scripts/build_fpk.sh](scripts/build_fpk.sh) · [fnos/manifest](fnos/manifest) |
+| 接入 **Hermes** | 上面的「接入 Hermes Agent」 |
 | **出问题了** | 上面「常见问题」 |
 
 ---
@@ -277,6 +392,8 @@ pip3 install --target ~/.hermes/hermes-agent/venv/lib/python3.11/site-packages \
 
 本项目在开发过程中使用了 AI 编程助手辅助完成架构讨论、代码实现与问题排查。
 **所有代码均经人工审核、测试与验收；产品方向与全部设计决策由项目作者（Xia_Meng_）确定。**
+
+热量估算的证据优先级提示词与运动类型映射移植自 [Chopstats](https://github.com/akiyamakunka/chopstats)（MIT）。
 
 ---
 

@@ -1,0 +1,109 @@
+#!/bin/bash
+# 小米健康 MCP · fnOS 生命周期脚本
+export PATH=/var/apps/python312/target/bin:$PATH
+
+APP_DIR="${TRIM_APPDEST}"
+DATA_DIR="${TRIM_PKGVAR}"
+LOG_FILE="${DATA_DIR}/app.log"
+PID_FILE="${DATA_DIR}/app.pid"
+VENV="${DATA_DIR}/venv"
+VENV_MCP="${DATA_DIR}/venv-mcp"
+PORT="${TRIM_SERVICE_PORT:-18787}"
+PIP_INDEX="${MI_PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}"
+
+log_msg() { echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> "$LOG_FILE"; }
+
+check_process() { kill -0 "$1" 2>/dev/null; }
+
+status() {
+    if [ -f "$PID_FILE" ]; then
+        local pid
+        pid="$(head -n 1 "$PID_FILE" | tr -d '[:space:]')"
+        if [ -n "$pid" ] && check_process "$pid"; then
+            return 0
+        fi
+        rm -f "$PID_FILE"
+    fi
+    return 1
+}
+
+ensure_deps() {
+    if [ -x "$VENV/bin/python" ] && [ -f "$DATA_DIR/.deps_ok" ] \
+       && [ -x "$VENV_MCP/bin/python" ] && [ -f "$DATA_DIR/.deps_mcp_ok" ]; then
+        return 0
+    fi
+    log_msg "installing python deps..."
+    if [ ! -x "$VENV/bin/python" ]; then
+        python3 -m venv "$VENV" >> "$LOG_FILE" 2>&1 || return 1
+    fi
+    "$VENV/bin/pip" install -q --upgrade pip >> "$LOG_FILE" 2>&1 || true
+    "$VENV/bin/pip" install -q -i "$PIP_INDEX" -r "$APP_DIR/requirements.txt" >> "$LOG_FILE" 2>&1 || return 1
+    touch "$DATA_DIR/.deps_ok"
+    if [ ! -x "$VENV_MCP/bin/python" ]; then
+        python3 -m venv "$VENV_MCP" >> "$LOG_FILE" 2>&1 || return 1
+    fi
+    "$VENV_MCP/bin/pip" install -q -i "$PIP_INDEX" -r "$APP_DIR/requirements-mcp.txt" >> "$LOG_FILE" 2>&1 || return 1
+    touch "$DATA_DIR/.deps_mcp_ok"
+    return 0
+}
+
+start_process() {
+    if status; then
+        return 0
+    fi
+    if ! ensure_deps; then
+        echo "Python 依赖安装失败，请查看日志：${LOG_FILE}" > "${TRIM_TEMP_LOGFILE:-/dev/stderr}"
+        return 1
+    fi
+    log_msg "Starting mi-health-mcp on port ${PORT} ..."
+    export HOME="$DATA_DIR"
+    export MI_SYNC_DB="$DATA_DIR/mi.db"
+    export MI_SYNC_BASE="http://127.0.0.1:${PORT}"
+    export TZ="${TRIM_SYS_TIMEZONE:-Asia/Shanghai}"
+    # 令牌：默认局域网免令牌；若在应用配置中给了 MI_SYNC_TOKEN 则启用
+    if [ -n "$MI_SYNC_TOKEN" ]; then
+        export MI_SYNC_TOKEN
+    fi
+    nohup "$VENV/bin/python" "$APP_DIR/sync.py" serve --host 0.0.0.0 --port "$PORT" >> "$LOG_FILE" 2>&1 &
+    echo "$!" > "$PID_FILE"
+    sleep 1
+    status
+}
+
+stop_process() {
+    if [ ! -f "$PID_FILE" ]; then
+        return 0
+    fi
+    local pid
+    pid="$(head -n 1 "$PID_FILE" | tr -d '[:space:]')"
+    if [ -n "$pid" ] && check_process "$pid"; then
+        log_msg "Stopping pid ${pid} ..."
+        kill -TERM "$pid" 2>> "$LOG_FILE" || true
+        local count=0
+        while check_process "$pid" && [ "$count" -lt 10 ]; do
+            sleep 1
+            count=$((count + 1))
+        done
+        if check_process "$pid"; then
+            kill -KILL "$pid" 2>> "$LOG_FILE" || true
+        fi
+    fi
+    rm -f "$PID_FILE"
+    return 0
+}
+
+case "$1" in
+    start)
+        start_process
+        ;;
+    stop)
+        stop_process
+        ;;
+    status)
+        if status; then exit 0; else exit 3; fi
+        ;;
+    *)
+        echo "Unknown command: $1" > "${TRIM_TEMP_LOGFILE:-/dev/stderr}"
+        exit 1
+        ;;
+esac

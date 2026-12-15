@@ -1,0 +1,3 @@
+#!/bin/bash
+### fnOS lifecycle: upgrade_init
+exit 0
