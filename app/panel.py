@@ -58,7 +58,7 @@ footer{margin-top:18px;font-size:12px;color:var(--muted)}
 <div class="card" id="tokCard" style="display:none">
   <h2>访问令牌</h2>
   <div class="row"><input id="tokInput" placeholder="输入 X-Auth-Token（服务端设置了令牌才需要）"><button class="primary" id="tokSave">保存</button></div>
-  <div class="hint">令牌保存在本浏览器 localStorage，不会上传到别处。</div>
+  <div class="hint">令牌保存在本浏览器 localStorage，不会上传到别处。令牌来源：服务端环境变量 <code>MI_SYNC_TOKEN</code>，或数据目录下 <code>.env</code> 里的同名项（fnOS 为 <code>/vol6/@appdata/mihealthmcp/.env</code>）。也可以直接用带令牌的链接打开：<code>/?token=你的令牌</code>，打开一次后自动记住。</div>
 </div>
 
 <div class="card">
