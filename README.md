@@ -113,6 +113,8 @@ MI_SYNC_DB=./data/mi.db ./venv/bin/python app/sync.py serve --host 127.0.0.1 --p
 | `HOME` | 当前用户 | 小米会话存 `$HOME/.mifit/session.json` |
 | `MI_AI_BASE` / `MI_AI_KEY` / `MI_AI_MODEL` / `MI_AI_VISION_MODEL` | 空 | OpenAI 兼容端点：AI 周报 / 估热量 / 拍照识别（可选） |
 | `MI_SYNC_BASE` | `http://127.0.0.1:47631` | MCP 服务端访问 API 的地址 |
+| `MI_SYNC_INTERVAL_MIN` | `20` | 内置定时同步间隔（分钟）；`0` 关闭。fnOS / Docker 不再需要外部 timer |
+| `MI_SYNC_TOKEN` 等 | — | 也可写在 `MI_SYNC_DB` 同目录的 `.env`，服务启动时自动加载 |
 
 ### 接入 Hermes Agent
 
@@ -303,6 +305,16 @@ FNPACK_BIN=$(pwd)/fnpack bash scripts/build_fpk.sh
 ---
 
 ## 常见问题
+
+<details>
+<summary><b>飞牛安装后提示「端口被占用，无法启用」？</b></summary>
+
+同一台机器上已经有一份手动部署的 `mi-sync`（例如旧的 systemd 服务）占着 47631。
+二选一：停掉旧服务（`systemctl --user disable --now mi-sync.service` 等），或给 fpk 换端口：
+改 `manifest` 的 `service_port` 与 `app/ui/config` 的 `port` 后重新打包。
+如果你把旧数据迁到 fnOS 应用数据目录（`/vol6/@appdata/mihealthmcp/`：`mi.db`、`.mifit/session.json`、`.env`），
+应用会直接沿用原来的登录和数据。
+</details>
 
 <details>
 <summary><b>飞牛安装后应用起不来 / 一直「安装依赖」？</b></summary>
