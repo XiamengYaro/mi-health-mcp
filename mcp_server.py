@@ -25,19 +25,27 @@ from pathlib import Path
 from mcp.server.fastmcp import FastMCP
 
 ROOT = Path(__file__).resolve().parent
-BASE = os.environ.get("MI_SYNC_BASE", "http://127.0.0.1:18787").rstrip("/")
+
+
+def _dotenv() -> dict:
+    d: dict[str, str] = {}
+    f = ROOT / ".env"
+    if f.exists():
+        for line in f.read_text().splitlines():
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                k, v = line.split("=", 1)
+                d[k.strip()] = v.strip()
+    return d
+
+
+_DOTENV = _dotenv()
+BASE = (os.environ.get("MI_SYNC_BASE") or _DOTENV.get("MI_SYNC_BASE")
+        or "http://127.0.0.1:18787").rstrip("/")
 
 
 def _token() -> str:
-    t = os.environ.get("MI_SYNC_TOKEN", "")
-    if t:
-        return t
-    env = ROOT / ".env"
-    if env.exists():
-        for line in env.read_text().splitlines():
-            if line.startswith("MI_SYNC_TOKEN="):
-                return line.split("=", 1)[1].strip()
-    return ""
+    return os.environ.get("MI_SYNC_TOKEN") or _DOTENV.get("MI_SYNC_TOKEN") or ""
 
 
 def _req(path: str, payload: dict | None = None, timeout: int = 120) -> dict:
