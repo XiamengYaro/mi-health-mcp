@@ -39,6 +39,36 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+
+def _load_dotenv() -> None:
+    """按顺序读 .env（不覆盖已有环境变量）：MI_SYNC_DB 同级 → 脚本目录 → HOME。
+
+    fnOS 应用把 HOME/MI_SYNC_DB 指向 ${TRIM_PKGVAR}，所以数据目录下的 .env 会被自动加载。
+    """
+    candidates: list[Path] = []
+    db = os.environ.get("MI_SYNC_DB")
+    if db:
+        candidates.append(Path(db).expanduser().resolve().parent / ".env")
+    candidates.append(Path(__file__).resolve().parent / ".env")
+    candidates.append(Path.home() / ".env")
+    for f in candidates:
+        try:
+            if not f.is_file():
+                continue
+            for line in f.read_text().splitlines():
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                k, v = k.strip(), v.strip().strip('"').strip("'")
+                if k and k not in os.environ:
+                    os.environ[k] = v
+        except Exception:
+            continue
+
+
+_load_dotenv()
+
 ROOT = Path(__file__).resolve().parent
 DB_PATH = Path(os.environ.get("MI_SYNC_DB", ROOT / "data" / "mi.db"))
 """/ **容器化部署**：用 ``MI_SYNC_DB=/data/mi.db`` 指到挂载卷。"""
@@ -1191,6 +1221,20 @@ h1{{font-size:18px}} .ok{{color:#0a7d33}} .no{{color:#b3261e}}</style>
             return self._send({"ok": False, "error": f"{type(exc).__name__}: {exc}"}, 500)
 
 
+def _scheduler_loop(interval_s: int) -> None:
+    """后台定时全量增量同步（fnOS / Docker 自包含运行，不依赖外部 timer）。"""
+    while True:
+        time.sleep(interval_s)
+        try:
+            if not _session_file().exists():
+                continue
+            res = sync(quiet=True)
+            errs = [k for k, v in (res.get("domains") or {}).items() if "error" in v]
+            log_sync("scheduler", 0, 0, ("errors: " + ",".join(errs)) if errs else "ok")
+        except Exception as exc:
+            log_sync("scheduler", 0, 0, f"{type(exc).__name__}: {exc}")
+
+
 def serve(port: int, host: str) -> None:
     global TOKEN
     if host not in ("127.0.0.1", "localhost", "::1") and not TOKEN:
@@ -1198,6 +1242,10 @@ def serve(port: int, host: str) -> None:
               "    任何人访问到该端口都能读取你的健康数据。\n"
               "    请加 --token 或环境变量 MI_SYNC_TOKEN=<一长串随机字符>。\n", file=sys.stderr)
     srv = ThreadingHTTPServer((host, port), Handler)
+    interval_min = int(os.environ.get("MI_SYNC_INTERVAL_MIN", "20") or "0")
+    if interval_min > 0:
+        threading.Thread(target=_scheduler_loop, args=(interval_min * 60,), daemon=True).start()
+        print(f"定时同步：每 {interval_min} 分钟（MI_SYNC_INTERVAL_MIN=0 可关闭）")
     print(f"mi-sync API 已启动：http://{host}:{port}   （鉴权：{'开' if TOKEN else '关'}）")
     print("  首次请先跑一次 `sync.py sync`；之后 App 打开时打 /api/sync?hot=1 再取 /api/today")
     try:

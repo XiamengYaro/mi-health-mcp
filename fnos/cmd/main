@@ -60,9 +60,11 @@ start_process() {
     export MI_SYNC_DB="$DATA_DIR/mi.db"
     export MI_SYNC_BASE="http://127.0.0.1:${PORT}"
     export TZ="${TRIM_SYS_TIMEZONE:-Asia/Shanghai}"
-    # 令牌：默认局域网免令牌；若在应用配置中给了 MI_SYNC_TOKEN 则启用
-    if [ -n "$MI_SYNC_TOKEN" ]; then
-        export MI_SYNC_TOKEN
+    # 可选的本地配置（MI_SYNC_TOKEN / MI_AI_* 等），不随包分发
+    if [ -f "$DATA_DIR/.env" ]; then
+        set -a
+        . "$DATA_DIR/.env"
+        set +a
     fi
     nohup "$VENV/bin/python" "$APP_DIR/sync.py" serve --host 0.0.0.0 --port "$PORT" >> "$LOG_FILE" 2>&1 &
     echo "$!" > "$PID_FILE"
