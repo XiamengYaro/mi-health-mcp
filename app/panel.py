@@ -487,7 +487,7 @@ function renderAll(d){
   $('kSleep').innerHTML = sl.asleep_min ? ((sl.asleep_min/60|0) + 'h' + String(sl.asleep_min%60).padStart(2,'0')) + '<small></small>' : '—';
   $('kSleepNote').textContent = sl.deep_min!=null ? ('深睡 ' + sl.deep_min + ' 分') : '—';
   const w = d.latest_weight;
-  $('kWeight').innerHTML = w ? fmt1(w.weight_kg) + '<small>kg</small>' : '—';
+  $('kWeight').innerHTML = w ? fmt1(w.kg) + '<small>kg</small>' : '—';
   $('kWeightNote').textContent = w ? ('BMI ' + (w.bmi!=null ? fmt1(w.bmi) : '—')) : '暂无';
 
   // 今日明细
