@@ -10,6 +10,6 @@ os_min_version        = 1.1.3100
 install_dep_apps      = python312
 desktop_uidir         = ui
 desktop_applaunchname = mihealthmcp.Application
-service_port          = 18787
+service_port          = 47631
 ctl_stop              = true
 checkport             = true

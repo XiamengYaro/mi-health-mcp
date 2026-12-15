@@ -8,7 +8,7 @@ LOG_FILE="${DATA_DIR}/app.log"
 PID_FILE="${DATA_DIR}/app.pid"
 VENV="${DATA_DIR}/venv"
 VENV_MCP="${DATA_DIR}/venv-mcp"
-PORT="${TRIM_SERVICE_PORT:-18787}"
+PORT="${TRIM_SERVICE_PORT:-47631}"
 PIP_INDEX="${MI_PIP_INDEX_URL:-https://pypi.tuna.tsinghua.edu.cn/simple}"
 
 log_msg() { echo "$(date '+%Y-%m-%d %H:%M:%S') - $1" >> "$LOG_FILE"; }

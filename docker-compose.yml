@@ -1,5 +1,5 @@
 # docker compose up -d --build
-# 首次启动后打开 http://<NAS>:18787/ → 点「生成二维码」扫码登录
+# 首次启动后打开 http://<NAS>:47631/ → 点「生成二维码」扫码登录
 services:
   mi-health-mcp:
     build: .
@@ -11,6 +11,6 @@ services:
       # 可选：设置后 Web 面板/API 需要 X-Auth-Token（默认空 = 局域网免令牌）
       - MI_SYNC_TOKEN=${MI_SYNC_TOKEN:-}
     ports:
-      - "${MI_SYNC_PORT:-18787}:18787"
+      - "${MI_SYNC_PORT:-47631}:47631"
     volumes:
       - ./data:/data

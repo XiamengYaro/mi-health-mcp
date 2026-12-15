@@ -5,7 +5,7 @@
     /vol6/1000/Docker/mi-sync/venv/bin/python /vol6/1000/Docker/mi-sync/mcp_server.py
 
 环境变量（默认值已指向本机 mi-sync）：
-    MI_SYNC_BASE   默认 http://127.0.0.1:18787
+    MI_SYNC_BASE   默认 http://127.0.0.1:47631
     MI_SYNC_TOKEN  默认从同目录 .env 读取
 
 工具（只读 8 个 + 写入 3 个）：
@@ -41,7 +41,7 @@ def _dotenv() -> dict:
 
 _DOTENV = _dotenv()
 BASE = (os.environ.get("MI_SYNC_BASE") or _DOTENV.get("MI_SYNC_BASE")
-        or "http://127.0.0.1:18787").rstrip("/")
+        or "http://127.0.0.1:47631").rstrip("/")
 
 
 def _token() -> str:

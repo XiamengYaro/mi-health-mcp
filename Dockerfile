@@ -5,7 +5,7 @@ ENV PYTHONUNBUFFERED=1 \
     TZ=Asia/Shanghai \
     HOME=/data \
     MI_SYNC_DB=/data/mi.db \
-    MI_SYNC_BASE=http://127.0.0.1:18787
+    MI_SYNC_BASE=http://127.0.0.1:47631
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends tzdata ca-certificates \
@@ -22,8 +22,8 @@ RUN pip install --no-cache-dir -i https://pypi.tuna.tsinghua.edu.cn/simple -r re
 COPY app/ /app/
 
 VOLUME ["/data"]
-EXPOSE 18787
+EXPOSE 47631
 
-# 默认：Web 面板 + JSON API（http://<host>:18787/）
+# 默认：Web 面板 + JSON API（http://<host>:47631/）
 # MCP（给 Hermes 用）：docker exec -i <容器> /opt/venv-mcp/bin/python /app/mcp_server.py
-CMD ["python", "/app/sync.py", "serve", "--host", "0.0.0.0", "--port", "18787"]
+CMD ["python", "/app/sync.py", "serve", "--host", "0.0.0.0", "--port", "47631"]

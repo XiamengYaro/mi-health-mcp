@@ -72,7 +72,7 @@ cd mi-health-mcp
 docker compose up -d --build
 ```
 
-打开 `http://<NAS的IP>:18787/` → 点「生成二维码」→ 用手机上的**小米运动健康**扫码 → 看到「已登录」后点「全量同步」。
+打开 `http://<NAS的IP>:47631/` → 点「生成二维码」→ 用手机上的**小米运动健康**扫码 → 看到「已登录」后点「全量同步」。
 
 - 数据在 `./data`（SQLite + 小米会话），备份这一层即可
 - 可选：在 `.env` 写 `MI_SYNC_TOKEN=一串随机字符` 开启接口令牌（默认局域网免令牌）
@@ -100,8 +100,8 @@ cd mi-health-mcp
 python3.12 -m venv venv && ./venv/bin/pip install -r app/requirements.txt
 python3.12 -m venv venv-mcp && ./venv-mcp/bin/pip install -r app/requirements-mcp.txt
 
-MI_SYNC_DB=./data/mi.db ./venv/bin/python app/sync.py serve --host 127.0.0.1 --port 18787
-# 浏览器打开 http://127.0.0.1:18787/
+MI_SYNC_DB=./data/mi.db ./venv/bin/python app/sync.py serve --host 127.0.0.1 --port 47631
+# 浏览器打开 http://127.0.0.1:47631/
 ```
 
 环境变量：
@@ -112,7 +112,7 @@ MI_SYNC_DB=./data/mi.db ./venv/bin/python app/sync.py serve --host 127.0.0.1 --p
 | `MI_SYNC_TOKEN` | 空 | 接口令牌；空 = 局域网免令牌 |
 | `HOME` | 当前用户 | 小米会话存 `$HOME/.mifit/session.json` |
 | `MI_AI_BASE` / `MI_AI_KEY` / `MI_AI_MODEL` / `MI_AI_VISION_MODEL` | 空 | OpenAI 兼容端点：AI 周报 / 估热量 / 拍照识别（可选） |
-| `MI_SYNC_BASE` | `http://127.0.0.1:18787` | MCP 服务端访问 API 的地址 |
+| `MI_SYNC_BASE` | `http://127.0.0.1:47631` | MCP 服务端访问 API 的地址 |
 
 ### 接入 Hermes Agent
 
@@ -147,7 +147,7 @@ hermes -z "用 mi-health 工具查我今天的步数和静息心率"
     "mi-health": {
       "command": "/path/to/venv-mcp/bin/python",
       "args": ["/path/to/app/mcp_server.py"],
-      "env": { "MI_SYNC_BASE": "http://127.0.0.1:18787", "MI_SYNC_TOKEN": "你的令牌" }
+      "env": { "MI_SYNC_BASE": "http://127.0.0.1:47631", "MI_SYNC_TOKEN": "你的令牌" }
     }
   }
 }
@@ -157,7 +157,7 @@ hermes -z "用 mi-health 工具查我今天的步数和静息心率"
 
 ## 扫码登录与 Web 面板
 
-打开 `http://<host>:18787/`（`/panel` 同）即是控制台：
+打开 `http://<host>:47631/`（`/panel` 同）即是控制台：
 
 | 区块 | 能做什么 |
 |---|---|
@@ -260,10 +260,10 @@ mi-health-mcp/
 
 | 文件 | 作用 |
 |---|---|
-| `manifest` | `appname=mihealthmcp` · `version=1.0.0` · `platform=all` · `install_dep_apps=python312` · `service_port=18787` · `ctl_stop=true` · `os_min_version=1.1.3100` |
+| `manifest` | `appname=mihealthmcp` · `version=1.0.0` · `platform=all` · `install_dep_apps=python312` · `service_port=47631` · `ctl_stop=true` · `os_min_version=1.1.3100` |
 | `config/privilege` | `run-as: package`，专用用户 `mihealthmcp` |
 | `config/resource` | 声明 `data-share`（本应用不占用共享目录，数据写在应用自己的 `var` 目录） |
-| `app/ui/config` | 桌面入口：`type: iframe`、`protocol: http`、`port: 18787`、`url: /`、`allUsers: true` |
+| `app/ui/config` | 桌面入口：`type: iframe`、`protocol: http`、`port: 47631`、`url: /`、`allUsers: true` |
 | `cmd/*`（9 个） | 安装前/后、升级前/后、卸载前/后、配置前/后 + `main`（start/stop/status） |
 | `app/` | 运行文件（`sync.py` 等），打包时复制 |
 
@@ -296,9 +296,9 @@ FNPACK_BIN=$(pwd)/fnpack bash scripts/build_fpk.sh
 
 ### 端口与令牌
 
-- 服务监听 `0.0.0.0:18787`（manifest `service_port=18787`，启动前 fnOS 会检查端口占用）
+- 服务监听 `0.0.0.0:47631`（manifest `service_port=47631`，启动前 fnOS 会检查端口占用）
 - 默认**局域网免令牌**；在应用设置里给 `MI_SYNC_TOKEN` 设一个值后，面板顶部输入一次令牌即可（接口同时接受 `X-Auth-Token` 请求头 / `?token=`）
-- MCP 在飞牛上：`MI_SYNC_BASE=http://127.0.0.1:18787`（如果 Hermes 跑在同一台飞牛），`mcp_server.py` 用 `${TRIM_PKGVAR}/venv-mcp/bin/python` 跑
+- MCP 在飞牛上：`MI_SYNC_BASE=http://127.0.0.1:47631`（如果 Hermes 跑在同一台飞牛），`mcp_server.py` 用 `${TRIM_PKGVAR}/venv-mcp/bin/python` 跑
 
 ---
 
