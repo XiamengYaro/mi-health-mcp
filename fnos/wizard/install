@@ -1,0 +1,25 @@
+[
+  {
+    "stepTitle": "基础配置",
+    "items": [
+      {
+        "type": "text",
+        "field": "mi_token",
+        "label": "访问令牌（可选，留空 = 局域网免令牌；也可安装后在面板里设置）",
+        "initValue": "",
+        "rules": []
+      },
+      {
+        "type": "radio",
+        "field": "mi_pip_mirror",
+        "label": "Python 依赖镜像源",
+        "initValue": "tsinghua",
+        "options": [
+          { "label": "清华源（推荐）", "value": "tsinghua" },
+          { "label": "阿里云源", "value": "aliyun" },
+          { "label": "官方 PyPI", "value": "official" }
+        ]
+      }
+    ]
+  }
+]

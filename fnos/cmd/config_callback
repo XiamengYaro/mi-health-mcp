@@ -1,3 +1,10 @@
 #!/bin/bash
-### fnOS lifecycle: config_callback
+# 配置变更后：保存新设置并重启服务
+export PATH=/var/apps/python312/target/bin:$PATH
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck disable=SC1091
+. "$SCRIPT_DIR/common.sh"
+save_settings || true
+"$SCRIPT_DIR/main" stop >/dev/null 2>&1
+"$SCRIPT_DIR/main" start >/dev/null 2>&1
 exit 0

@@ -109,7 +109,7 @@ MI_SYNC_DB=./data/mi.db ./venv/bin/python app/sync.py serve --host 127.0.0.1 --p
 | 变量 | 默认 | 说明 |
 |---|---|---|
 | `MI_SYNC_DB` | `app/data/mi.db` | SQLite 路径 |
-| `MI_SYNC_TOKEN` | 空 | 接口令牌；空 = 局域网免令牌 |
+| `MI_SYNC_TOKEN` | 空 | 接口令牌；空 = 局域网免令牌。**首次安装不用填**：面板可一键生成并记住；已设置时在「设置」里可显示/复制 |
 | `HOME` | 当前用户 | 小米会话存 `$HOME/.mifit/session.json` |
 | `MI_AI_BASE` / `MI_AI_KEY` / `MI_AI_MODEL` / `MI_AI_VISION_MODEL` | 空 | OpenAI 兼容端点：AI 周报 / 估热量 / 拍照识别（可选） |
 | `MI_SYNC_BASE` | `http://127.0.0.1:47631` | MCP 服务端访问 API 的地址 |
@@ -159,6 +159,8 @@ hermes -z "用 mi-health 工具查我今天的步数和静息心率"
 
 ## 扫码登录与 Web 面板
 
+> 界面参考 [wyydl](https://github.com/XiamengYaro/wyydl) 的暗色侧边栏风格重做：左侧导航（概览 / 扫码登录 / 数据 / 同步 / 接入 MCP / 设置）+ 顶部状态条。
+
 打开 `http://<host>:47631/`（`/panel` 同）即是控制台：
 
 | 区块 | 能做什么 |
@@ -166,7 +168,8 @@ hermes -z "用 mi-health 工具查我今天的步数和静息心率"
 | **扫码登录** | 点「生成二维码」→ 页面显示二维码（服务端代理小米图片，自动刷新）→ 手机**小米运动健康**扫一扫确认 → 状态变「已登录」。二维码约 2 分钟过期，**自动换新码**，不用手点 |
 | **今日概览** | 步数 / 活动 / 摄入 / 缺口 / 睡眠 / 体重（与 MCP `health_today` 同源） |
 | **同步** | 「全量同步」（含心率日汇总、压力、体重、运动，约 10s）与「热域同步」（约 4s）；下方列出每个数据域条数与最后同步时间 |
-| **接入 MCP** | 一键复制现成的 `mcpServers` 配置（含当前地址与令牌） |
+| **接入 MCP** | 一键复制现成的 `mcpServers` 配置（含当前地址与令牌）与工具清单 |
+| **设置** | 访问令牌管理：显示 / 复制 / 随机生成 / 清除（写入数据目录 `.env`，热生效） |
 
 - 页面本身是**静态壳**，不含数据；有令牌时在页面顶部输入一次（存浏览器 `localStorage`），之后自动带上
 - 另外还保留了数据**看板**：`/dashboard`（心跳曲线、睡眠阶段时间线、7 天步数；同样需要令牌）
@@ -299,6 +302,8 @@ FNPACK_BIN=$(pwd)/fnpack bash scripts/build_fpk.sh
 ### 端口与令牌
 
 - 服务监听 `0.0.0.0:47631`（manifest `service_port=47631`，启动前 fnOS 会检查端口占用）
+- **安装向导**（`wizard/install` / `wizard/config`）：可填「访问令牌（可选，留空=免令牌）」与「Python 依赖镜像源」（清华 / 阿里云 / 官方，安装时自动回退）
+- **首次安装的令牌**：默认不设令牌，打开面板即可用；需要保护时在面板「设置 → 随机生成并启用」，浏览器会记住，同时写入 `${TRIM_PKGVAR}/.env`，重启后仍生效（MCP 端填同一个值）
 - 默认**局域网免令牌**；在应用设置里给 `MI_SYNC_TOKEN` 设一个值后，面板顶部输入一次令牌即可（接口同时接受 `X-Auth-Token` 请求头 / `?token=`）
 - MCP 在飞牛上：`MI_SYNC_BASE=http://127.0.0.1:47631`（如果 Hermes 跑在同一台飞牛），`mcp_server.py` 用 `${TRIM_PKGVAR}/venv-mcp/bin/python` 跑
 

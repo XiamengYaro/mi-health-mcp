@@ -1,3 +1,17 @@
 #!/bin/bash
-### fnOS lifecycle: install_callback
+# 安装后：持久化向导设置，并预装 Python 依赖（失败不阻塞安装，首次启动会重试）
+export PATH=/var/apps/python312/target/bin:$PATH
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck disable=SC1091
+. "$SCRIPT_DIR/common.sh"
+mkdir -p "$DATA_DIR" 2>/dev/null
+save_settings || true
+load_settings
+if ! ensure_deps; then
+    log_msg "install_callback: ensure_deps failed (will retry on start)"
+fi
+# 若以 root 执行，把数据目录交还给应用用户
+if [ "$(id -u)" = "0" ] && [ -n "$TRIM_USERNAME" ]; then
+    chown -R "${TRIM_USERNAME}:${TRIM_GROUPNAME}" "$DATA_DIR" 2>/dev/null || true
+fi
 exit 0

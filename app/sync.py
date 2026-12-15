@@ -746,6 +746,157 @@ def _render_dashboard() -> bytes:
 
 
 
+
+# ---------------------------------------------------------------- 面板聚合 & 令牌管理
+
+SPORT_ZH = {
+    1: "户外跑步", 2: "健走", 3: "室内跑步", 4: "登山", 6: "户外骑行", 7: "室内单车",
+    8: "自由训练", 9: "泳池游泳", 10: "开放水域游泳", 11: "椭圆机", 12: "瑜伽",
+    13: "划船机", 14: "跳绳", 15: "徒步", 300: "爬楼机", 301: "爬楼梯", 302: "踏步机",
+    311: "体能训练", 313: "哑铃训练", 314: "杠铃训练", 324: "动感单车",
+}
+SPORT_EN = {"running": "跑步", "biking": "骑行", "stair_climbing_machine": "爬楼机",
+            "strength_training": "力量训练"}
+
+
+def _sport_zh(r: dict) -> str:
+    if r.get("sport"):
+        return SPORT_EN.get(r["sport"], r["sport"])
+    code = r.get("source_sport_code")
+    return SPORT_ZH.get(code, f"运动#{code}" if code is not None else "运动")
+
+
+def _records(domain: str, limit: int = 200) -> list[dict]:
+    with db() as conn:
+        return [json.loads(row["data"]) for row in conn.execute(
+            "SELECT data FROM rec WHERE domain=? ORDER BY ts DESC LIMIT ?", (domain, limit))]
+
+
+def _day_of(r: dict) -> str | None:
+    d = r.get("date")
+    if isinstance(d, str) and len(d) >= 10:
+        return d[:10]
+    ep = r.get("epoch_s") or r.get("start_epoch_s")
+    if isinstance(ep, (int, float)):
+        return datetime.fromtimestamp(ep).strftime("%Y-%m-%d")
+    return None
+
+
+def panel_data() -> dict:
+    """给控制台的一次性聚合数据（今日 + 7 天 + 体重 + 运动 + 睡眠 + 状态）。"""
+    today = today_view()
+    today_d = date.today()
+    start = today_d - timedelta(days=6)
+    by_day: dict[str, dict] = {}
+
+    def put(day, k, v):
+        if not day or v is None:
+            return
+        by_day.setdefault(day, {})[k] = v
+
+    for r in _records("steps", 60):
+        put(_day_of(r), "steps", r.get("steps"))
+    for r in _records("consumption", 60):
+        put(_day_of(r), "resting_kcal", round(r.get("resting_kcal") or 0))
+        put(_day_of(r), "active_kcal", round(r.get("active_kcal") or 0))
+    for r in _records("sleep", 60):
+        put(_day_of(r), "sleep_min", r.get("asleep_min"))
+        put(_day_of(r), "deep_min", r.get("deep_min"))
+    for r in _records("heart_rate_daily", 60):
+        put(_day_of(r), "hr_avg", r.get("avg_bpm"))
+        put(_day_of(r), "hr_resting", r.get("resting_bpm"))
+    for r in _records("stress_daily", 60):
+        put(_day_of(r), "stress_avg", r.get("avg_stress_level"))
+    for r in _records("weight", 120):
+        put(_day_of(r), "weight_kg", r.get("weight_kg"))
+
+    # 7 天（含今日）每天补 intake
+    days = []
+    for i in range(6, -1, -1):
+        d = (today_d - timedelta(days=i)).isoformat()
+        row = {"date": d, **by_day.get(d, {})}
+        ik = intake_for(d)["kcal"]
+        if ik:
+            row["intake_kcal"] = ik
+        days.append(row)
+
+    # 体重（最近 60 条，升序）
+    ws = []
+    for r in _records("weight", 60):
+        if r.get("weight_kg"):
+            ws.append({"date": _day_of(r), "epoch": r.get("epoch_s"),
+                       "kg": r.get("weight_kg"), "bmi": r.get("bmi")})
+    ws.sort(key=lambda x: x.get("epoch") or 0)
+
+    # 运动（全部，最多 200）
+    wks = []
+    for r in _records("workouts", 200):
+        ep = r.get("start_epoch_s")
+        wks.append({
+            "date": _day_of(r),
+            "start_epoch": ep,
+            "sport": _sport_zh(r),
+            "minutes": round((r.get("duration_s") or 0) / 60),
+            "distance_km": round((r.get("distance_m") or 0) / 1000, 2),
+            "avg_hr": r.get("avg_hr_bpm"),
+            "max_hr": r.get("max_hr_bpm"),
+            "kcal": r.get("total_kcal") or r.get("active_kcal"),
+        })
+
+    # 睡眠（最近 14 条）
+    sleeps = []
+    for r in _records("sleep", 14):
+        sleeps.append({
+            "date": _day_of(r), "asleep_min": r.get("asleep_min"),
+            "deep_min": r.get("deep_min"), "light_min": r.get("light_min"),
+            "rem_min": r.get("rem_min"), "awake_min": r.get("awake_min"),
+        })
+
+    with db() as conn:
+        total = conn.execute("SELECT COUNT(*) FROM rec").fetchone()[0]
+
+    st = status_view()
+    st.pop("ok", None)
+    return {
+        "ok": True,
+        "version": "0.3.0",
+        "db_path": str(DB_PATH),
+        "status": st,
+        "today": today,
+        "days": days,
+        "weights": ws,
+        "workouts": wks[:8],
+        "workouts_all": wks,
+        "workouts_total": len(wks),
+        "sleeps": sleeps,
+        "latest_weight": (ws[-1] if ws else None),
+        "scheduler_min": int(os.environ.get("MI_SYNC_INTERVAL_MIN", "20") or "0"),
+        "total_records": total,
+    }
+
+
+def _save_token(tok: str) -> None:
+    """把令牌写入数据目录 .env，并热更新当前进程（无需重启）。"""
+    global TOKEN
+    TOKEN = (tok or "").strip()
+    os.environ["MI_SYNC_TOKEN"] = TOKEN
+    env = DB_PATH.parent / ".env"
+    lines = env.read_text().splitlines() if env.exists() else []
+    lines = [l for l in lines if not l.strip().startswith("MI_SYNC_TOKEN=")]
+    if TOKEN:
+        lines.append(f"MI_SYNC_TOKEN={TOKEN}")
+    try:
+        env.write_text(("\n".join(lines) + "\n") if lines else "", encoding="utf-8")
+        os.chmod(env, 0o600)
+    except Exception:
+        pass
+
+
+def _gen_token() -> str:
+    import secrets
+    return secrets.token_hex(32)
+
+
 # ---------------------------------------------------------------- 扫码登录管理
 
 _login_lock = threading.Lock()
@@ -943,6 +1094,9 @@ h1{{font-size:18px}} .ok{{color:#0a7d33}} .no{{color:#b3261e}}</style>
     def do_POST(self):  # noqa: N802
         self.do_GET()
 
+    def do_DELETE(self):  # noqa: N802
+        self.do_GET()
+
     def do_OPTIONS(self):  # noqa: N802
         self.send_response(204)
         self.send_header("Access-Control-Allow-Origin", "*")
@@ -991,6 +1145,18 @@ h1{{font-size:18px}} .ok{{color:#0a7d33}} .no{{color:#b3261e}}</style>
                     return
                 except Exception as exc:
                     return self._send({"ok": False, "error": str(exc)}, 502)
+
+            if route == "/api/token" and not TOKEN:
+                if self.command == "POST":
+                    try:
+                        n = int(self.headers.get("Content-Length") or 0)
+                        payload = json.loads(self.rfile.read(n).decode("utf-8", "replace") or "{}") if n else {}
+                        tok = (payload.get("token") or "").strip() or _gen_token()
+                        _save_token(tok)
+                        return self._send({"ok": True, "configured": True, "token": tok})
+                    except Exception as exc:
+                        return self._send({"ok": False, "error": f"{type(exc).__name__}: {exc}"}, 400)
+                return self._send({"ok": True, "configured": False, "token": ""})
 
             if not self._authorized(qs):
                 return self._send({"ok": False, "error": "unauthorized",
@@ -1141,6 +1307,24 @@ h1{{font-size:18px}} .ok{{color:#0a7d33}} .no{{color:#b3261e}}</style>
                 question = q("q") or ""
                 use_ai = q("ai") != "0"
                 return self._send(insight(days=max(1, min(90, days)), question=question, use_ai=use_ai))
+
+            if route == "/api/panel/data":
+                return self._send(panel_data())
+
+            if route == "/api/token":
+                if self.command == "POST":
+                    try:
+                        n = int(self.headers.get("Content-Length") or 0)
+                        payload = json.loads(self.rfile.read(n).decode("utf-8", "replace") or "{}") if n else {}
+                        tok = (payload.get("token") or "").strip() or _gen_token()
+                        _save_token(tok)
+                        return self._send({"ok": True, "configured": True, "token": tok})
+                    except Exception as exc:
+                        return self._send({"ok": False, "error": f"{type(exc).__name__}: {exc}"}, 400)
+                if self.command == "DELETE":
+                    _save_token("")
+                    return self._send({"ok": True, "configured": False, "token": ""})
+                return self._send({"ok": True, "configured": bool(TOKEN), "token": TOKEN})
 
             if route == "/api/status":
                 return self._send(status_view())
