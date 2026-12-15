@@ -197,7 +197,7 @@ GET  /api/ping            # 存活检查（免令牌；带 requires_token 标记
 | `health_today()` | 今日完整快照：步数/距离、活动+静息卡路里、今日摄入、睡眠、心率血氧压力、体重、今日运动；并推导 `tdee_kcal`、`deficit_kcal`、`safe_max_deficit_kcal` |
 | `health_days(days)` | 最近 N 天逐日汇总：步数、活动卡路里、摄入、睡眠、心率与静息心率、压力、体重。days 取 1–90 |
 | `health_weights(days)` | 体重历史（日期 + kg + BMI），按时间升序 |
-| `health_workouts(days)` | 运动记录：中文类型映射、时长、距离、平均/最大心率、消耗 |
+| `health_workouts(days=0, limit=100)` | 运动记录：中文类型映射、时长、距离、平均/最大心率、消耗。`days=0` 全部历史，`limit` 默认 100（最大 500） |
 | `health_sleep(days)` | 睡眠时长与分期；>12 小时会标注"云端可能合并多段睡眠" |
 | `health_insight(days, question)` | AI 周报 / 追问（由服务端调模型） |
 | `health_sync()` | 触发一次小米云增量同步（约 3–5 秒），问"现在最新"前先调它 |

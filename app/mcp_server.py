@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, date
@@ -189,12 +190,20 @@ def health_weights(days: int = 90) -> str:
 
 
 @mcp.tool()
-def health_workouts(days: int = 30) -> str:
-    """最近的运动记录：类型、时长、距离、平均/最大心率、消耗。"""
-    recs = _req(f"/api/records?domain=workouts&limit=20").get("records", [])
+def health_workouts(days: int = 0, limit: int = 100) -> str:
+    """运动记录：类型（中文映射）、时长、距离、平均/最大心率、消耗。
+
+    days: 只看最近多少天（默认 0 = 全部历史）；limit: 最多返回多少条（默认 100，最大 500）。
+    想一次看全，传 days=0, limit=500。
+    """
+    limit = max(1, min(int(limit), 500))
+    recs = _req(f"/api/records?domain=workouts&limit={limit}").get("records", [])
+    cutoff = (time.time() - days * 86400) if days and days > 0 else None
     out = []
     for r in recs:
         ep = r.get("start_epoch_s")
+        if cutoff is not None and isinstance(ep, (int, float)) and ep < cutoff:
+            continue
         out.append({
             "date": _day_of(r),
             "start_epoch": ep,
@@ -205,7 +214,7 @@ def health_workouts(days: int = 30) -> str:
             "max_hr": r.get("max_hr_bpm"),
             "kcal": r.get("total_kcal") or r.get("active_kcal"),
         })
-    return _j({"count": len(out), "workouts": out[:max(days, 1)]})
+    return _j({"count": len(out), "days": days, "limit": limit, "workouts": out})
 
 
 @mcp.tool()
