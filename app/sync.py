@@ -859,7 +859,7 @@ def panel_data() -> dict:
     st.pop("ok", None)
     return {
         "ok": True,
-        "version": "0.3.0",
+        "version": "1.1.0",
         "db_path": str(DB_PATH),
         "status": st,
         "today": today,
