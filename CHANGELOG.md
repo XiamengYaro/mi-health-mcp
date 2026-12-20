@@ -1,5 +1,20 @@
 # 更新日志
 
+## v1.2.0 — 2026-12-20
+
+**fnOS 上架适配**
+- 接入飞牛**统一网关**：桌面入口 `/app/mihealthmcp`（Unix Socket `app.sock`），只信任网关转发的管理员身份，`allUsers=false` + 只读入口
+- **首次安装自动生成访问令牌**（`MI_AUTO_TOKEN=1`），写入数据目录 `.env`；面板「设置」可查看/复制/轮换/清除
+- 面板适配网关前缀，直连端口与网关两种入口共用一套页面；`/api/panel/data` 返回 `mcp_base`
+- `platform` 改为 `x86`（实机验证架构）；manifest 增加「非官方」声明；版本号 1.2.0
+
+**图标与视觉**
+- 新图标：橙色渐变 + 白色心电脉冲（64 / 256），替换旧版黑底圆环
+- 控制台新增 favicon 与侧栏品牌图标；`/icon.png` 静态路由
+
+**工程**
+- `scripts/build_fpk.sh` 支持 `FNPACK_SIGN=1` 签名打包；GitHub Actions 支持 `FNPACK_KEY`/`FNPACK_CERT` secrets 自动签名
+
 ## v1.1.0 — 2026-12-16
 
 **控制台与令牌**
