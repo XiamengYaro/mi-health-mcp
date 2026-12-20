@@ -402,7 +402,9 @@ input[type=text],input[type=password],select{min-height:38px;padding:8px 10px;bo
 const $ = id => document.getElementById(id);
 const LS = 'mi_health_token';
 let TOKEN = new URLSearchParams(location.search).get('token') || localStorage.getItem(LS) || '';
-let lastData = null, loginTimer = null, loginQrUrl = '';
+let lastData = null, loginTimer = null, loginQrUrl = '', SERVER_TOKEN = '';
+const BASE = "__BASE__";
+const U = p => BASE + p;
 const fmt0 = n => (n==null||isNaN(n)) ? '—' : Math.round(n).toLocaleString();
 const fmt1 = n => (n==null||isNaN(n)) ? '—' : (+n).toFixed(1);
 const dt = ts => ts ? new Date(ts*1000).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}) : '—';
@@ -413,7 +415,7 @@ function toast(msg, kind='ok'){
 }
 function setToken(t){ TOKEN = t || ''; if (TOKEN) localStorage.setItem(LS, TOKEN); else localStorage.removeItem(LS); }
 async function api(path, opt={}){
-  const r = await fetch(path, {...opt, headers: {...(TOKEN?{'X-Auth-Token':TOKEN}:{}), ...(opt.headers||{})}});
+  const r = await fetch(U(path), {...opt, headers: {...(TOKEN?{'X-Auth-Token':TOKEN}:{}), ...(opt.headers||{})}});
   if (r.status === 401) { showGate(true); throw new Error('401'); }
   if (!r.ok) { let m='HTTP '+r.status; try { const j=await r.json(); if (j.error) m = j.error; } catch(e){} throw new Error(m); }
   return r.json();
@@ -541,6 +543,7 @@ async function loadAll(){
   try {
     const d = await api('/api/panel/data');
     renderAll(d);
+    try { const tr = await api('/api/token'); SERVER_TOKEN = tr.token || ''; } catch(e) {}
     renderMcp(d);
   } catch(e) {
     if (String(e.message) !== '401') { $('topConnection').textContent = '连接失败'; $('topDot').className = 'dot bad'; }
@@ -614,7 +617,7 @@ function renderQr(s){
     $('loginDot').className = 'dot run'; $('loginState').textContent = '等待扫码…';
     if (s.qr_image && s.qr_image !== loginQrUrl) {
       loginQrUrl = s.qr_image;
-      box.innerHTML = `<div class="qr-frame"><img src="/api/login/qr?t=${encodeURIComponent(s.qr_image)}" alt="二维码"></div>`;
+      box.innerHTML = `<div class="qr-frame"><img src="${U('/api/login/qr?t=' + encodeURIComponent(s.qr_image))}" alt="二维码"></div>`;
     }
     $('btnQrCancel').hidden = false;
     $('loginMsg').innerHTML = '<span style="color:var(--amber)">等待手机确认…</span>';
@@ -666,11 +669,11 @@ async function cancelQr(){
 
 /* ---------- MCP 配置 ---------- */
 function renderMcp(d){
-  const base = location.origin;
+  const base = (d && d.mcp_base) || location.origin;
   const cfg = { mcpServers: { "mi-health": {
     command: "/path/to/venv-mcp/bin/python",
     args: ["/path/to/app/mcp_server.py"],
-    env: { MI_SYNC_BASE: base, MI_SYNC_TOKEN: TOKEN || "<令牌>" }
+    env: { MI_SYNC_BASE: base, MI_SYNC_TOKEN: TOKEN || SERVER_TOKEN || "<令牌>" }
   }}};
   const el = $('mcpConfig'); if (el) el.textContent = JSON.stringify(cfg, null, 2);
 }
@@ -729,7 +732,7 @@ $('gateSave').onclick = async () => {
   const v = $('gateToken').value.trim(); if (!v) return;
   setToken(v);
   try {
-    const r = await fetch('/api/status', {headers: {'X-Auth-Token': v}});
+    const r = await fetch(U('/api/status'), {headers: {'X-Auth-Token': v}});
     if (r.status === 401) { $('gateMsg').textContent = '令牌不对，请重试'; return; }
     showGate(false); await loadAll(); route();
   } catch(e) { $('gateMsg').textContent = '连接失败'; }
@@ -749,8 +752,8 @@ $('btnDataRefresh').onclick = loadData;
 /* ---------- 启动 ---------- */
 (async () => {
   try {
-    const h = await (await fetch('/api/ping')).json();
-    if (h.requires_token && !TOKEN) { showGate(true); $('topConnection').textContent = '需要令牌'; $('topDot').className = 'dot bad'; return; }
+    const h = await (await fetch(U('/api/ping'))).json();
+    if (h.requires_token && !TOKEN && !h.gateway) { showGate(true); $('topConnection').textContent = '需要令牌'; $('topDot').className = 'dot bad'; return; }
   } catch(e) { $('topConnection').textContent = '连接失败'; $('topDot').className = 'dot bad'; }
   await loadAll();
   route();
@@ -762,5 +765,6 @@ $('btnDataRefresh').onclick = loadData;
 """
 
 
-def render() -> str:
-    return PAGE
+def render(base: str = "") -> str:
+    """base: 反代/统一网关前缀（如 /app/mihealthmcp）；直连时为空。"""
+    return PAGE.replace("__BASE__", base.rstrip("/"))

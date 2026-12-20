@@ -36,6 +36,7 @@ import time
 import urllib.request
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from socketserver import ThreadingMixIn, UnixStreamServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
@@ -859,7 +860,7 @@ def panel_data() -> dict:
     st.pop("ok", None)
     return {
         "ok": True,
-        "version": "1.1.0",
+        "version": "1.2.0",
         "db_path": str(DB_PATH),
         "status": st,
         "today": today,
@@ -1017,7 +1018,8 @@ def status_view() -> dict:
     }
 
 
-def _panel_html() -> str:
+def _panel_html(base: str = "") -> str:
+    """渲染控制台；base 为统一网关前缀（如 /app/mihealthmcp），直连端口时为空。"""
     try:
         import panel as _panel
     except ImportError:
@@ -1025,13 +1027,29 @@ def _panel_html() -> str:
         spec = _ilu.spec_from_file_location("panel", ROOT / "panel.py")
         _panel = _ilu.module_from_spec(spec)  # type: ignore[arg-type]
         spec.loader.exec_module(_panel)  # type: ignore[union-attr]
-    return _panel.render()
+    return _panel.render(base)
 
 
 # ---------------------------------------------------------------- HTTP 服务
 
+class ThreadingUnixHTTPServer(ThreadingMixIn, UnixStreamServer):
+    """给 fnOS 统一网关用的 Unix Socket HTTP 服务（转发 /app/<appname>）。"""
+    daemon_threads = True
+    allow_reuse_address = True
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "mi-sync/1.0"
+
+    def address_string(self):  # Unix socket 没有 client_address[0]
+        ca = getattr(self, "client_address", "")
+        try:
+            host = ca[0]
+            if host:
+                return host
+        except Exception:
+            pass
+        return "gateway" if getattr(self.server, "is_gateway", False) else "-"
 
     def _send(self, obj, code: int = 200) -> None:
         body = json.dumps(obj, ensure_ascii=False, default=str).encode()
@@ -1053,7 +1071,31 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def _send_panel(self) -> None:
-        self._send_html(_panel_html())
+        base = getattr(self.server, "gateway_prefix", "") if getattr(self, "_in_gateway", False) else ""
+        self._send_html(_panel_html(base))
+
+    def _gateway_admin(self) -> bool:
+        """信任 fnOS 统一网关转发的身份头（仅 Unix Socket 入口，且仅管理员）。"""
+        if not getattr(self.server, "is_gateway", False):
+            return False
+        if not getattr(self, "_in_gateway", False):
+            return False
+        is_admin = (self.headers.get("X-Trim-Isadmin") or "").strip().lower() == "true"
+        uid = (self.headers.get("X-Trim-Userid") or "").strip()
+        return is_admin and bool(uid)
+
+    def _public_base(self) -> str:
+        env = os.environ.get("MI_PUBLIC_BASE", "").strip().rstrip("/")
+        if env:
+            return env
+        host = (self.headers.get("Host") or "").strip()
+        port = "47631"
+        mb = os.environ.get("MI_SYNC_BASE", "")
+        if mb.startswith("http://") and ":" in mb.split("//", 1)[1]:
+            port = mb.rsplit(":", 1)[1].split("/", 1)[0]
+        if host and ":" in host and not host.startswith("127.0.0.1"):
+            return f"http://{host}"
+        return f"http://{(host.split(':')[0] or '127.0.0.1')}:{port}"
 
     def _send_qr_page(self):
         """扫码页：显示当前最新登录二维码（自动刷新），供随时扫码。"""
@@ -1105,6 +1147,8 @@ h1{{font-size:18px}} .ok{{color:#0a7d33}} .no{{color:#b3261e}}</style>
         self.end_headers()
 
     def _authorized(self, qs) -> bool:
+        if self._gateway_admin():
+            return True
         if not TOKEN:
             return True
         given = self.headers.get("X-Auth-Token") or (qs.get("token", [""])[0])
@@ -1113,8 +1157,13 @@ h1{{font-size:18px}} .ok{{color:#0a7d33}} .no{{color:#b3261e}}</style>
 
     def do_GET(self):  # noqa: N802
         parsed = urlparse(self.path)
+        path = parsed.path
+        prefix = getattr(self.server, "gateway_prefix", "")
+        self._in_gateway = bool(prefix and (path == prefix or path.startswith(prefix + "/")))
+        if self._in_gateway:
+            path = path[len(prefix):] or "/"
         qs = parse_qs(parsed.query)
-        route = parsed.path.rstrip("/") or "/"
+        route = path.rstrip("/") or "/"
 
         def q(name, default=None):
             return qs.get(name, [default])[0]
@@ -1122,7 +1171,8 @@ h1{{font-size:18px}} .ok{{color:#0a7d33}} .no{{color:#b3261e}}</style>
         try:
             if route == "/api/ping":
                 return self._send({"ok": True, "service": "mi-sync", "ts": int(time.time()),
-                                   "requires_token": bool(TOKEN)})
+                                   "requires_token": bool(TOKEN),
+                                   "gateway": self._gateway_admin()})
 
             if route in ("/", "/panel"):
                 return self._send_panel()
@@ -1309,7 +1359,10 @@ h1{{font-size:18px}} .ok{{color:#0a7d33}} .no{{color:#b3261e}}</style>
                 return self._send(insight(days=max(1, min(90, days)), question=question, use_ai=use_ai))
 
             if route == "/api/panel/data":
-                return self._send(panel_data())
+                data = panel_data()
+                data["mcp_base"] = self._public_base()
+                data["gateway"] = self._gateway_admin()
+                return self._send(data)
 
             if route == "/api/token":
                 if self.command == "POST":
@@ -1419,8 +1472,15 @@ def _scheduler_loop(interval_s: int) -> None:
             log_sync("scheduler", 0, 0, f"{type(exc).__name__}: {exc}")
 
 
-def serve(port: int, host: str) -> None:
+def serve(port: int, host: str, gateway_socket: str = "", gateway_prefix: str = "") -> None:
     global TOKEN
+    # 首次启动自动生成令牌（fnOS：面板走统一网关鉴权，令牌给 MCP / API 用）
+    if os.environ.get("MI_AUTO_TOKEN") == "1" and not TOKEN:
+        envf = DB_PATH.parent / ".env"
+        env_txt = envf.read_text() if envf.exists() else ""
+        if "MI_SYNC_TOKEN=" not in env_txt:
+            _save_token(_gen_token())
+            print("已自动生成访问令牌并写入数据目录 .env（在控制台「设置」里可查看/复制）")
     if host not in ("127.0.0.1", "localhost", "::1") and not TOKEN:
         print("⚠️  你正在把接口绑定到非本机地址，但**没有设置令牌**。\n"
               "    任何人访问到该端口都能读取你的健康数据。\n"
@@ -1430,6 +1490,23 @@ def serve(port: int, host: str) -> None:
     if interval_min > 0:
         threading.Thread(target=_scheduler_loop, args=(interval_min * 60,), daemon=True).start()
         print(f"定时同步：每 {interval_min} 分钟（MI_SYNC_INTERVAL_MIN=0 可关闭）")
+    gw = None
+    if gateway_socket:
+        import os as _os
+        try:
+            if _os.path.exists(gateway_socket):
+                _os.unlink(gateway_socket)
+        except Exception:
+            pass
+        gw = ThreadingUnixHTTPServer(gateway_socket, Handler)
+        gw.gateway_prefix = gateway_prefix or f"/app/{os.environ.get('TRIM_APPNAME', 'mihealthmcp')}"
+        gw.is_gateway = True
+        try:
+            _os.chmod(gateway_socket, 0o660)
+        except Exception:
+            pass
+        threading.Thread(target=gw.serve_forever, daemon=True).start()
+        print(f"统一网关入口：{gw.gateway_prefix} → {gateway_socket}（仅管理员）")
     print(f"mi-sync API 已启动：http://{host}:{port}   （鉴权：{'开' if TOKEN else '关'}）")
     print("  首次请先跑一次 `sync.py sync`；之后 App 打开时打 /api/sync?hot=1 再取 /api/today")
     try:
@@ -1437,6 +1514,12 @@ def serve(port: int, host: str) -> None:
     except KeyboardInterrupt:
         print("\n已停止")
         srv.server_close()
+        if gw is not None:
+            gw.server_close()
+            try:
+                os.unlink(gateway_socket)
+            except Exception:
+                pass
 
 
 # ---------------------------------------------------------------- 命令
@@ -1518,12 +1601,14 @@ def main() -> int:
     p.add_argument("--host", default="127.0.0.1", help="要手机访问就填 0.0.0.0")
     p.add_argument("--token", default=None,
                    help="接口令牌（也可用环境变量 MI_SYNC_TOKEN）；公网暴露必须设置")
+    p.add_argument("--gateway-socket", default="", help="fnOS 统一网关 Unix Socket 路径（如 ${TRIM_APPDEST}/app.sock）")
+    p.add_argument("--gateway-prefix", default="", help="统一网关前缀（如 /app/mihealthmcp）")
 
     def _serve_cmd(a):
         global TOKEN
         if a.token:
             TOKEN = a.token
-        serve(a.port, a.host)
+        serve(a.port, a.host, gateway_socket=a.gateway_socket, gateway_prefix=a.gateway_prefix)
         return 0
 
     p.set_defaults(fn=_serve_cmd)

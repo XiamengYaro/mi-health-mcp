@@ -4,10 +4,14 @@
             "title": "小米健康 MCP",
             "icon": "images/icon_{0}.png",
             "type": "iframe",
-            "protocol": "http",
-            "port": "47631",
-            "url": "/",
-            "allUsers": true
+            "protocol": "",
+            "gatewayPrefix": "/app/mihealthmcp",
+            "gatewaySocket": "app.sock",
+            "url": "/app/mihealthmcp",
+            "allUsers": false,
+            "control": {
+                "accessPerm": "readonly"
+            }
         }
     }
 }

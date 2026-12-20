@@ -40,7 +40,19 @@ start_process() {
     export MI_SYNC_DB="$DATA_DIR/mi.db"
     export MI_SYNC_BASE="http://127.0.0.1:${PORT}"
     export TZ="${TRIM_SYS_TIMEZONE:-Asia/Shanghai}"
-    nohup "$VENV/bin/python" "$APP_DIR/sync.py" serve --host 0.0.0.0 --port "$PORT" >> "$LOG_FILE" 2>&1 &
+    # 首次启动自动生成访问令牌（面板通过飞牛统一网关鉴权，令牌给 MCP / 直连 API 用）
+    export MI_AUTO_TOKEN=1
+    # 供控制台显示 MCP 接入地址（局域网 IP + 端口）
+    if [ -z "$MI_PUBLIC_BASE" ]; then
+        _ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+        [ -z "$_ip" ] && _ip="127.0.0.1"
+        export MI_PUBLIC_BASE="http://${_ip}:${PORT}"
+    fi
+    # 统一网关 Unix Socket：${TRIM_APPDEST}/app.sock，转发 /app/mihealthmcp
+    SOCKET="$APP_DIR/app.sock"
+    rm -f "$SOCKET" 2>/dev/null
+    nohup "$VENV/bin/python" "$APP_DIR/sync.py" serve --host 0.0.0.0 --port "$PORT" \
+        --gateway-socket "$SOCKET" --gateway-prefix "/app/mihealthmcp" >> "$LOG_FILE" 2>&1 &
     echo "$!" > "$PID_FILE"
     sleep 1
     status
@@ -65,6 +77,7 @@ stop_process() {
         fi
     fi
     rm -f "$PID_FILE"
+    rm -f "$APP_DIR/app.sock" 2>/dev/null
     return 0
 }
 

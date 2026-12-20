@@ -35,7 +35,7 @@
 | 数据源 | 小米运动健康账号 | ✓ 必需 | 通过 `mifit` 协议库直连小米云，扫码登录 |
 | Hermes Agent | 任意支持 MCP 的版本 | ✓ 完整支持 | 需装 `[mcp]` extra，见「常见问题」 |
 | **Docker** | 任意 compose v2 | ✓ 完整支持 | `docker compose up -d --build` |
-| **飞牛 fnOS** | **≥ 1.1.3100**（需 python312 运行时） | ✓ 完整支持 | 原生应用，打包为 `.fpk`，桌面入口打开控制台 |
+| **飞牛 fnOS** | **≥ 1.1.3100**（需 python312 运行时） | ✓ 完整支持 | 原生应用，打包为 `.fpk`；桌面入口走**统一网关**（仅管理员），端口给 MCP/API |
 | 其他 MCP 客户端 | 任意 stdio MCP 客户端 | △ 可选 | Claude Desktop / Cursor 等标准 stdio 接入 |
 
 **✓ 完整支持**：核心功能依赖，按「快速开始」部署。

@@ -1,8 +1,8 @@
 appname               = mihealthmcp
-version               = 1.1.0
+version               = 1.2.0
 display_name          = 小米健康 MCP
-desc                  = 小米运动健康数据 → MCP 服务（Hermes Agent 可直接调用）+ 扫码登录 + Web 面板
-platform              = all
+desc                  = 个人健康数据 MCP 服务（非官方，与小米公司无关）：扫码登录小米运动健康，同步到本地 SQLite，供 Hermes Agent 等 MCP 客户端查询；内置 Web 控制台。
+platform              = x86
 source                = thirdparty
 maintainer            = Xia_Meng_
 maintainer_url        = https://git.xmcraft.cn/Xiameng/mi-health-mcp
@@ -13,4 +13,4 @@ desktop_applaunchname = mihealthmcp.Application
 service_port          = 47631
 ctl_stop              = true
 checkport             = true
-changelog             = 1.1.0: 全新控制台（暗色侧边栏）、令牌管理、内置定时同步、pip 镜像源向导
+changelog             = 1.2.0: 接入飞牛统一网关（仅管理员、免手动令牌）、首次安装自动生成访问令牌、控制台适配网关路径。1.1.0: 全新控制台、令牌管理、定时同步、pip 镜像源向导
