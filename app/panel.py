@@ -85,7 +85,7 @@ pre{background:#0f1512;border:1px solid var(--line);border-radius:8px;padding:12
 .btn.ghost{background:transparent}
 .btn.small{min-height:34px;padding:0 10px;font-size:12px}
 .btn.danger{border-color:#6b302b;color:#ffb4ab;background:#2a1715}
-.content{padding:22px 28px 40px;display:grid;gap:18px;align-content:start;max-width:1280px;width:100%}
+.content{padding:22px 28px 40px;display:grid;gap:18px;align-content:start;max-width:1600px;width:100%}
 .view{display:grid;gap:18px;align-content:start}
 .view-head{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap}
 .view-head h2{font-size:18px;margin:0}

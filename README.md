@@ -23,6 +23,8 @@
 
 ![控制台预览](panel_preview.png)
 
+> 商店用 1920×1080 截图见 [docs/screenshots](docs/screenshots/)（概览 / 扫码登录 / 数据 / 同步 / 接入 MCP / 设置）。
+
 **mi-health-mcp** 把**小米运动健康（Mi Fitness）**的个人数据打包成一个自托管的服务：**扫码登录小米账号 → 同步到本地 SQLite → 通过 MCP 工具交给 Hermes Agent / 任何 MCP 客户端**，同时自带 **Web 控制台**、**Docker 镜像**和**飞牛 fnOS 安装包**。
 
 > **使用说明与免责声明**：本项目面向**本人自用**的个人健康数据。数据和会话只保存在你自己的机器上（`MI_SYNC_TOKEN` / `.mifit/session.json` 即账号级凭据），请勿暴露公网，也不要用于他人数据。
