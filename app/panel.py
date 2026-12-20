@@ -446,6 +446,13 @@ function route(){
   if (name === 'mcp') renderMcp();
 }
 window.addEventListener('hashchange', route);
+// 左侧/底部导航点击 → 切路由（之前漏了这一步，导致菜单点不动）
+document.querySelectorAll('.nav-btn').forEach(b => b.addEventListener('click', () => {
+  const r = b.dataset.route;
+  if (!r) return;
+  if (location.hash !== '#' + r) location.hash = '#' + r;
+  else route();
+}));
 
 /* ---------- 数据渲染 ---------- */
 function renderAll(d){
