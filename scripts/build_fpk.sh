@@ -13,9 +13,14 @@ mkdir -p "$ROOT/fnos/app"
 cp -R "$ROOT/app/." "$ROOT/fnos/app/"
 find "$ROOT/fnos/cmd" -type f -exec chmod +x {} +
 
-echo "== fnpack build --nosign"
 cd "$ROOT/fnos"
-"$FNPACK_BIN" build --nosign "$@"
+if [ "${FNPACK_SIGN:-0}" = "1" ]; then
+  echo "== fnpack build（签名）"
+  "$FNPACK_BIN" build "$@"
+else
+  echo "== fnpack build --nosign（本地调试）"
+  "$FNPACK_BIN" build --nosign "$@"
+fi
 
 echo "== 产物"
 ls -lh "$ROOT/fnos"/*.fpk

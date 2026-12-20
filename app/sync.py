@@ -1070,6 +1070,18 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _send_file(self, path: Path, ctype: str = "image/png") -> None:
+        try:
+            data = path.read_bytes()
+        except Exception:
+            return self._send({"ok": False, "error": "not found"}, 404)
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "public, max-age=3600")
+        self.end_headers()
+        self.wfile.write(data)
+
     def _send_panel(self) -> None:
         base = getattr(self.server, "gateway_prefix", "") if getattr(self, "_in_gateway", False) else ""
         self._send_html(_panel_html(base))
@@ -1176,6 +1188,9 @@ h1{{font-size:18px}} .ok{{color:#0a7d33}} .no{{color:#b3261e}}</style>
 
             if route in ("/", "/panel"):
                 return self._send_panel()
+
+            if route == "/icon.png":
+                return self._send_file(ROOT / "ui" / "images" / "icon_256.png")
 
             if route == "/api/login/qr":
                 import urllib.request as _ur

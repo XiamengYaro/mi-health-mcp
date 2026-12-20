@@ -17,8 +17,20 @@ jobs:
         run: |
           curl -fsSL -o fnpack https://static2.fnnas.com/fnpack/fnpack-1.3.4-linux-amd64
           chmod +x fnpack
-      - name: 打包 fpk（本地调试包 --nosign）
-        run: FNPACK_BIN="$PWD/fnpack" bash scripts/build_fpk.sh
+      - name: 导入签名证书（仓库 secrets 配置 FNPACK_KEY / FNPACK_CERT 时启用）
+        env:
+          FNPACK_KEY: ${{ secrets.FNPACK_KEY }}
+          FNPACK_CERT: ${{ secrets.FNPACK_CERT }}
+        run: |
+          if [ -n "$FNPACK_KEY" ] && [ -n "$FNPACK_CERT" ]; then
+            mkdir -p .cert
+            printf '%s\n' "$FNPACK_KEY" > .cert/developer.key
+            printf '%s\n' "$FNPACK_CERT" > .cert/developer.crt
+            ./fnpack cert import -key .cert/developer.key -crt .cert/developer.crt
+            echo "SIGN=1" >> "$GITHUB_ENV"
+          fi
+      - name: 打包 fpk
+        run: FNPACK_BIN="$PWD/fnpack" FNPACK_SIGN="${SIGN:-0}" bash scripts/build_fpk.sh
       - name: 创建 Release
         uses: softprops/action-gh-release@v2
         with:

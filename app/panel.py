@@ -11,6 +11,7 @@ PAGE = r"""<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <title>mi-health · 小米运动健康 MCP</title>
+<link rel="icon" type="image/png" href="__ICON__">
 <style>
 :root{
   --bg:#0d1210;--sidebar:#101613;--surface:#151c18;--surface-2:#1a231e;--surface-3:#202b25;
@@ -42,7 +43,7 @@ pre{background:#0f1512;border:1px solid var(--line);border-radius:8px;padding:12
 .sidebar{position:sticky;top:0;height:100vh;background:var(--sidebar);border-right:1px solid var(--line);
   padding:22px 14px 18px;display:flex;flex-direction:column;z-index:30}
 .brand{display:flex;align-items:center;gap:11px;padding:0 8px 24px;min-width:0}
-.brand-mark{width:34px;height:34px;border-radius:8px;background:var(--accent);position:relative;flex:none}
+.brand-mark{width:34px;height:34px;border-radius:8px;flex:none;display:block;object-fit:cover}
 .brand-mark::before{content:"";position:absolute;left:9px;top:9px;width:4px;height:14px;border-radius:3px;background:#fff}
 .brand-mark::after{content:"";position:absolute;left:14px;top:9px;width:10px;height:4px;border-radius:3px;background:#fff;
   box-shadow:0 10px 0 #fff}
@@ -178,7 +179,7 @@ input[type=text],input[type=password],select{min-height:38px;padding:8px 10px;bo
 <div class="app-shell">
   <aside class="sidebar">
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true"></span>
+      <img class="brand-mark" src="__ICON__" alt="" aria-hidden="true">
       <div><div class="brand-title">mi-health</div><div class="brand-sub">Mi Fitness MCP</div></div>
     </div>
     <nav class="side-nav" aria-label="主导航">
@@ -767,4 +768,5 @@ $('btnDataRefresh').onclick = loadData;
 
 def render(base: str = "") -> str:
     """base: 反代/统一网关前缀（如 /app/mihealthmcp）；直连时为空。"""
-    return PAGE.replace("__BASE__", base.rstrip("/"))
+    b = base.rstrip("/")
+    return PAGE.replace("__BASE__", b).replace("__ICON__", b + "/icon.png")
