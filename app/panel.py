@@ -285,7 +285,7 @@ input[type=text],input[type=password],select{min-height:38px;padding:8px 10px;bo
                 </div>
                 <div class="hint" id="loginMsg" style="margin-top:10px"></div>
                 <div id="loginLink"></div>
-                <div class="hint" style="margin-top:12px"><b>扫码要求</b>：手机上的 <b>米家 App 必须已登录你的小米账号</b>（同一个账号）；同样已登录该账号的<b>小米账号 App / 系统扫一扫</b>也可以。<b>小米运动健康 App 的「扫一扫」不识别此码</b>；未登录小米账号的扫码工具只会跳到登录页或提示失败。<br>二维码约 2 分钟有效，过期后自动换新码（旧码/旧链接随即失效）。登录成功后会话保存在本机，面板与 MCP 共用，无需重复登录。</div>
+                <div class="hint" style="margin-top:12px"><b>扫码要求</b>：手机上的 <b>米家 App 必须已登录你的小米账号</b>（同一个账号）；同样已登录该账号的<b>小米账号 App / 系统扫一扫</b>也可以。<b>小米运动健康 App 的「扫一扫」不识别此码</b>；未登录小米账号的扫码工具只会跳到登录页或提示失败。<b>本应用不提供链接登录</b>，请用米家 App 扫码后在手机上确认。<br>二维码约 2 分钟有效，过期后自动换新码（旧码/旧链接随即失效）。登录成功后会话保存在本机，面板与 MCP 共用，无需重复登录。</div>
               </div>
             </div>
           </div>
@@ -634,7 +634,7 @@ function renderLoginFallback(url, label, note){
     '</div></details>';
   $('btnOpenFallback').href = url;
   $('btnCopyFallback').onclick = async () => {
-    try { await navigator.clipboard.writeText(url); toast('已复制登录链接'); }
+    try { await navigator.clipboard.writeText(url); toast('已复制链接'); }
     catch(e){ const i = $('fallbackUrl'); i.select(); try { document.execCommand('copy'); toast('已复制'); } catch(_){} }
   };
 }
@@ -656,9 +656,7 @@ function renderQr(s){
     }
     $('btnQrCancel').hidden = false;
     $('loginMsg').innerHTML = '<span style="color:var(--amber)">等待手机确认…</span>' + (s.qr_at ? ' <span style="color:var(--muted)">本码生成于 ' + hm(s.qr_at) + '</span>' : '');
-    renderLoginFallback(s.login_url,
-      '只有一台手机？用登录链接确认（手机浏览器需已登录小米账号）',
-      '在手机上打开链接并确认登录（手机浏览器同样需已登录该小米账号）。注意：<b>PC/桌面浏览器、未登录小米账号或二维码已过期时</b>，小米会提示「非法请求 / 登录验证失败」，这是小米的限制，不是故障；最稳的是用<b>已登录小米账号的米家 App</b>扫码。链接与二维码是同一张票，换码后旧链接立即失效。');
+    renderLoginFallback('', '', '');   // 不提供链接登录，只用米家 App 扫码
     return;
   }
   if (s.state === 'confirm') {
