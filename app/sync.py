@@ -860,7 +860,7 @@ def panel_data() -> dict:
     st.pop("ok", None)
     return {
         "ok": True,
-        "version": "1.2.4",
+        "version": "1.2.5",
         "db_path": str(DB_PATH),
         "status": st,
         "today": today,
@@ -946,6 +946,8 @@ def _login_pump(proc) -> None:
             if "security confirmation" in line or "Open this URL" in line:
                 pending_confirm = True
                 print(f"[login] {line.strip()}", flush=True)
+            elif line.strip().lower().startswith("error") or "失败" in line:
+                print(f"[login] {line.strip()}", flush=True)
             if pending_confirm:
                 m3 = _re.search(r"(https?://\S+)", line)
                 if m3:
@@ -978,6 +980,7 @@ def _login_pump(proc) -> None:
             _login_state["qr_image"] = None
         else:
             _login_state["message"] = last_lines[-1] if last_lines else f"退出码 {rc}"
+            print(f"[login] result: {_login_state['message'][:180]}", flush=True)
             _login_state["proc"] = None
             _login_state["login_url"] = None
             _login_state["qr_image"] = None
