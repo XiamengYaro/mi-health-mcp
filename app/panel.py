@@ -271,7 +271,7 @@ input[type=text],input[type=password],select{min-height:38px;padding:8px 10px;bo
 
       <!-- 扫码登录 -->
       <section class="view" id="view-login" hidden>
-        <div class="view-head"><div><h2>扫码登录</h2><p>用手机的系统扫一扫 / 相机、米家或小米账号 App 扫描二维码，并在手机上确认登录。</p></div></div>
+        <div class="view-head"><div><h2>扫码登录</h2><p>用<b>已登录小米账号的「米家」App</b>扫描二维码，并在手机上确认登录（小米账号 App / 系统扫一扫同理，均需已登录该账号）。</p></div></div>
         <section class="surface">
           <div class="surface-head"><h3>小米账号</h3><span class="meta" id="loginMeta">-</span></div>
           <div class="surface-body">
@@ -285,7 +285,7 @@ input[type=text],input[type=password],select{min-height:38px;padding:8px 10px;bo
                 </div>
                 <div class="hint" id="loginMsg" style="margin-top:10px"></div>
                 <div id="loginLink"></div>
-                <div class="hint" style="margin-top:12px">扫码工具：手机<b>系统扫一扫 / 相机</b>、<b>米家</b>、<b>小米账号 App</b> 均可；<b>小米运动健康 App 的「扫一扫」可能不识别此码</b>（它可能只认设备绑定码）。<br>二维码约 2 分钟有效，过期后自动换新码（旧码/旧链接随即失效）。登录成功后会话保存在本机，面板与 MCP 共用，无需重复登录。</div>
+                <div class="hint" style="margin-top:12px"><b>扫码要求</b>：手机上的 <b>米家 App 必须已登录你的小米账号</b>（同一个账号）；同样已登录该账号的<b>小米账号 App / 系统扫一扫</b>也可以。<b>小米运动健康 App 的「扫一扫」不识别此码</b>；未登录小米账号的扫码工具只会跳到登录页或提示失败。<br>二维码约 2 分钟有效，过期后自动换新码（旧码/旧链接随即失效）。登录成功后会话保存在本机，面板与 MCP 共用，无需重复登录。</div>
               </div>
             </div>
           </div>
@@ -480,7 +480,7 @@ function renderAll(d){
   $('heroTitle').textContent = logged ? '数据已就绪，随时可同步' : '还没有登录小米账号';
   $('heroCopy').textContent = logged
     ? '最近同步 ' + (st.last_sync_at ? dt(st.last_sync_at) : '从未') + '，共 ' + (d.total_records || 0).toLocaleString() + ' 条记录。'
-    : '点「扫码登录」用手机扫码授权一次（系统扫一扫 / 相机 / 米家 / 小米账号 App），之后 MCP 与面板共用同一份会话。';
+    : '点「扫码登录」用已登录小米账号的「米家」扫码授权一次（小米账号 App / 系统扫一扫同理），之后 MCP 与面板共用同一份会话。';
   $('topConnection').textContent = '已连接';
   $('topDot').className = 'dot ok';
 
@@ -658,7 +658,7 @@ function renderQr(s){
     $('loginMsg').innerHTML = '<span style="color:var(--amber)">等待手机确认…</span>' + (s.qr_at ? ' <span style="color:var(--muted)">本码生成于 ' + hm(s.qr_at) + '</span>' : '');
     renderLoginFallback(s.login_url,
       '只有一台手机？用登录链接确认（手机浏览器需已登录小米账号）',
-      '在手机上打开链接并确认登录。注意：<b>PC/桌面浏览器、未登录小米账号或二维码已过期时</b>，小米会提示「非法请求 / 登录验证失败」，这是小米的限制，不是故障；最稳的是用手机<b>系统扫一扫 / 相机</b>或<b>米家</b>扫码。链接与二维码是同一张票，换码后旧链接立即失效。');
+      '在手机上打开链接并确认登录（手机浏览器同样需已登录该小米账号）。注意：<b>PC/桌面浏览器、未登录小米账号或二维码已过期时</b>，小米会提示「非法请求 / 登录验证失败」，这是小米的限制，不是故障；最稳的是用<b>已登录小米账号的米家 App</b>扫码。链接与二维码是同一张票，换码后旧链接立即失效。');
     return;
   }
   if (s.state === 'confirm') {
