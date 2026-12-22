@@ -860,7 +860,7 @@ def panel_data() -> dict:
     st.pop("ok", None)
     return {
         "ok": True,
-        "version": "1.2.2",
+        "version": "1.2.3",
         "db_path": str(DB_PATH),
         "status": st,
         "today": today,
@@ -903,7 +903,9 @@ def _gen_token() -> str:
 _login_lock = threading.Lock()
 _login_state: dict = {"state": "idle", "login_url": None, "qr_image": None,
                       "message": "", "proc": None, "started_at": None,
+                      "qr_at": None, "confirm_url": None, "attempts": 0,
                       "cancelled": False, "auto": False}
+_LOGIN_MAX_RETRIES = 10
 
 
 def _session_file() -> Path:
@@ -919,44 +921,81 @@ def login_status() -> dict:
         "message": st["message"],
         "logged_in": _session_file().exists(),
         "started_at": st["started_at"],
+        "qr_at": st.get("qr_at"),
+        "confirm_url": st.get("confirm_url"),
+        "attempts": st.get("attempts", 0),
     }
 
 
 def _login_pump(proc) -> None:
+    """读取 `sync.py login` 子进程输出，维护可轮询的登录状态。
+
+    - 解析 Login URL / QR image（mifit 登录二维码）
+    - 小米要求安全验证（NotificationRequiredError）→ 暴露确认链接，不再自动换码
+    - 二维码过期（子进程退出且无会话）→ 自动换新码，最多 _LOGIN_MAX_RETRIES 次
+    """
     import re as _re
     last_lines: list[str] = []
+    pending_confirm = False
     try:
         for line in proc.stdout:
             line = line.rstrip("\n")
             if line.strip():
                 last_lines.append(line.strip())
                 last_lines = last_lines[-6:]
-            m = _re.search(r"Login URL:\s*(https://\S+)", line)
+            if "security confirmation" in line or "Open this URL" in line:
+                pending_confirm = True
+                print(f"[login] {line.strip()}", flush=True)
+            if pending_confirm:
+                m3 = _re.search(r"(https?://\S+)", line)
+                if m3:
+                    _login_state["confirm_url"] = m3.group(1)
+                    _login_state["state"] = "confirm"
+            m = _re.search(r"Login URL:\s*(https?://\S+)", line)
             if m:
                 _login_state["login_url"] = m.group(1)
                 _login_state["state"] = "waiting"
-            m2 = _re.search(r"QR image:\s*(https://\S+)", line)
+                print(f"[login] QR ticket: {m.group(1)[:70]}…", flush=True)
+            m2 = _re.search(r"QR image:\s*(https?://\S+)", line)
             if m2:
                 _login_state["qr_image"] = m2.group(1)
                 _login_state["state"] = "waiting"
+                _login_state["qr_at"] = int(time.time())
     finally:
         rc = proc.wait()
+        print(f"[login] subprocess exited rc={rc}", flush=True)
         if _session_file().exists():
-            _login_state.update({"state": "ok", "message": "登录成功", "proc": None})
+            _login_state.update({"state": "ok", "message": "登录成功", "proc": None,
+                                 "login_url": None, "qr_image": None, "confirm_url": None})
         elif _login_state.get("cancelled"):
-            _login_state.update({"state": "idle", "proc": None})
+            _login_state.update({"state": "idle", "proc": None, "login_url": None,
+                                 "qr_image": None, "confirm_url": None})
+        elif _login_state["state"] == "confirm" or pending_confirm:
+            _login_state["state"] = "confirm"
+            _login_state["proc"] = None
+            _login_state["message"] = "小米要求安全验证：打开确认链接完成后再重新生成二维码"
+            _login_state["login_url"] = None
+            _login_state["qr_image"] = None
         else:
             _login_state["message"] = last_lines[-1] if last_lines else f"退出码 {rc}"
             _login_state["proc"] = None
+            _login_state["login_url"] = None
+            _login_state["qr_image"] = None
             if _login_state.get("auto"):
-                # 二维码过期（约 2 分钟）→ 自动换一张新码
-                time.sleep(1)
-                try:
-                    _spawn_login_locked()
-                except Exception:
-                    _login_state["state"] = "failed"
+                attempts = int(_login_state.get("attempts") or 0) + 1
+                _login_state["attempts"] = attempts
+                if attempts >= _LOGIN_MAX_RETRIES:
+                    _login_state.update({"state": "failed",
+                                         "message": "二维码多次过期，请重新生成"})
+                else:
+                    # 二维码过期（约 2 分钟）→ 自动换一张新码
+                    time.sleep(1)
+                    try:
+                        _spawn_login_locked()
+                    except Exception:
+                        _login_state["state"] = "failed"
             else:
-                _login_state["state"] = "failed"
+                _login_state.update({"state": "failed", "login_url": None, "qr_image": None})
 
 
 def _spawn_login_locked() -> None:
@@ -968,6 +1007,7 @@ def _spawn_login_locked() -> None:
     )
     _login_state.update({"state": "starting", "login_url": None, "qr_image": None,
                          "message": "", "proc": proc, "started_at": int(time.time()),
+                         "qr_at": None, "confirm_url": None,
                          "cancelled": False, "auto": True})
     threading.Thread(target=_login_pump, args=(proc,), daemon=True).start()
 
@@ -982,6 +1022,7 @@ def start_login() -> dict:
                 proc.terminate()
             except Exception:
                 pass
+        _login_state["attempts"] = 0
         _spawn_login_locked()
     return login_status()
 
@@ -996,7 +1037,7 @@ def cancel_login() -> dict:
             except Exception:
                 pass
         _login_state.update({"state": "idle", "login_url": None, "qr_image": None,
-                             "message": "", "proc": None})
+                             "message": "", "proc": None, "confirm_url": None})
     return login_status()
 
 

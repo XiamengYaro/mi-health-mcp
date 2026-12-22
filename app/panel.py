@@ -137,6 +137,9 @@ input[type=text],input[type=password],select{min-height:38px;padding:8px 10px;bo
 .qr-placeholder{width:220px;height:220px;border-radius:10px;border:1px dashed var(--line-strong);display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12px;text-align:center;padding:12px;background:#0f1512}
 .login-state{display:flex;align-items:center;gap:8px;font-size:13px;margin:2px 0 10px}
 .insight-text{white-space:pre-wrap;line-height:1.85;font-size:13px;color:var(--text-2)}
+.login-fallback{margin-top:10px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#0f1512}
+.login-fallback summary{font-size:12px;color:var(--muted);cursor:pointer;user-select:none}
+.login-fallback summary:hover{color:var(--text)}
 .toast{position:fixed;right:18px;bottom:18px;z-index:99;background:var(--surface-2);border:1px solid var(--line-strong);
   border-radius:8px;padding:10px 14px;font-size:13px;box-shadow:var(--shadow);max-width:360px}
 .toast.ok{border-color:#234a3e} .toast.bad{border-color:#5c2a26}
@@ -268,7 +271,7 @@ input[type=text],input[type=password],select{min-height:38px;padding:8px 10px;bo
 
       <!-- 扫码登录 -->
       <section class="view" id="view-login" hidden>
-        <div class="view-head"><div><h2>扫码登录</h2><p>用手机上的小米运动健康扫码，或打开登录链接确认。</p></div></div>
+        <div class="view-head"><div><h2>扫码登录</h2><p>用手机上的「小米运动健康」扫描二维码，并在手机上确认登录。</p></div></div>
         <section class="surface">
           <div class="surface-head"><h3>小米账号</h3><span class="meta" id="loginMeta">-</span></div>
           <div class="surface-body">
@@ -281,8 +284,8 @@ input[type=text],input[type=password],select{min-height:38px;padding:8px 10px;bo
                   <button class="btn" id="btnQrCancel" hidden>取消</button>
                 </div>
                 <div class="hint" id="loginMsg" style="margin-top:10px"></div>
-                <div class="hint" id="loginLink" style="margin-top:8px"></div>
-                <div class="hint" style="margin-top:12px">二维码约 2 分钟过期，过期后自动换新码；用小米运动健康「扫一扫」或在手机浏览器打开登录链接确认。</div>
+                <div id="loginLink"></div>
+                <div class="hint" style="margin-top:12px">二维码约 2 分钟有效，过期后自动换新码（旧码/旧链接随即失效）。登录成功后会话保存在本机，面板与 MCP 共用，无需重复登录。</div>
               </div>
             </div>
           </div>
@@ -612,13 +615,37 @@ $('btnInsight').onclick = async () => {
 };
 
 /* ---------- 扫码登录 ---------- */
+let loginLinkUrl = '';
+function escHtml(x){ return String(x).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function renderLoginFallback(url, label, note){
+  if (!url) {
+    if (loginLinkUrl) { $('loginLink').innerHTML = ''; loginLinkUrl = ''; }
+    return;
+  }
+  if (loginLinkUrl === url) return;          // 同一张票不重建，避免输入框被刷新
+  loginLinkUrl = url;
+  $('loginLink').innerHTML =
+    '<details class="login-fallback"><summary>' + label + '</summary>' +
+    '<div class="hint" style="margin-top:6px">' + note + '</div>' +
+    '<div class="row" style="margin-top:8px">' +
+      '<input id="fallbackUrl" class="grow mono" readonly value="' + escHtml(url) + '" onclick="this.select()">' +
+      '<button class="btn small" id="btnCopyFallback">复制链接</button>' +
+      '<a class="btn small" id="btnOpenFallback" target="_blank" rel="noopener">打开</a>' +
+    '</div></details>';
+  $('btnOpenFallback').href = url;
+  $('btnCopyFallback').onclick = async () => {
+    try { await navigator.clipboard.writeText(url); toast('已复制登录链接'); }
+    catch(e){ const i = $('fallbackUrl'); i.select(); try { document.execCommand('copy'); toast('已复制'); } catch(_){} }
+  };
+}
 function renderQr(s){
   const box = $('qrWrap');
-  if (s.state === 'ok' || s.logged_in && s.state === 'idle') {
+  const hm = t => t ? new Date(t*1000).toLocaleTimeString('zh-CN', {hour12:false}) : '';
+  if (s.state === 'ok' || (s.logged_in && s.state === 'idle')) {
     $('loginDot').className = 'dot ok'; $('loginState').textContent = '已登录';
     box.innerHTML = '<div class="qr-placeholder" style="color:var(--teal);border-color:#234a3e">已登录 ✅</div>';
-    $('btnQrCancel').hidden = true; $('loginMsg').textContent = '';
-    $('loginLink').innerHTML = '';
+    $('btnQrCancel').hidden = true; $('loginMsg').innerHTML = '';
+    loginQrUrl = ''; renderLoginFallback('', '', '');
     return;
   }
   if (s.state === 'waiting' || s.state === 'starting') {
@@ -628,21 +655,34 @@ function renderQr(s){
       box.innerHTML = `<div class="qr-frame"><img src="${U('/api/login/qr?t=' + encodeURIComponent(s.qr_image))}" alt="二维码"></div>`;
     }
     $('btnQrCancel').hidden = false;
-    $('loginMsg').innerHTML = '<span style="color:var(--amber)">等待手机确认…</span>';
-    $('loginLink').innerHTML = s.login_url ? ('打不开二维码？打开登录链接：<a href="' + s.login_url + '" target="_blank" style="color:var(--blue)">' + s.login_url.slice(0,72) + '…</a>') : '';
+    $('loginMsg').innerHTML = '<span style="color:var(--amber)">等待手机确认…</span>' + (s.qr_at ? ' <span style="color:var(--muted)">本码生成于 ' + hm(s.qr_at) + '</span>' : '');
+    renderLoginFallback(s.login_url,
+      '只有一台手机？用登录链接确认（手机浏览器需已登录小米账号）',
+      '在手机上打开链接并确认登录。注意：<b>PC/桌面浏览器、未登录小米账号或二维码已过期时</b>，小米会提示「非法请求 / 登录验证失败」，这是小米的限制，不是故障；最稳的还是用小米运动健康扫码。链接与二维码是同一张票，换码后旧链接立即失效。');
+    return;
+  }
+  if (s.state === 'confirm') {
+    $('loginDot').className = 'dot run'; $('loginState').textContent = '需要安全验证';
+    box.innerHTML = '<div class="qr-placeholder" style="color:var(--amber);border-color:#554321">小米要求安全验证<br>打开右侧链接完成</div>';
+    $('btnQrCancel').hidden = true;
+    $('loginMsg').innerHTML = '<span style="color:var(--amber)">' + escHtml(s.message || '小米要求安全验证') + '</span><br><span style="color:var(--muted)">完成后点「生成二维码」重新扫码。</span>';
+    renderLoginFallback(s.confirm_url || s.login_url,
+      '打开安全验证链接（在手机上完成）',
+      '在手机上打开此链接完成验证，然后回来点「生成二维码」重新扫码。');
     return;
   }
   if (s.state === 'failed') {
     $('loginDot').className = 'dot bad'; $('loginState').textContent = '登录失败';
-    $('loginMsg').innerHTML = '<span style="color:var(--danger)">' + (s.message || '请重试') + '</span>';
+    $('loginMsg').innerHTML = '<span style="color:var(--danger)">' + escHtml(s.message || '请重试') + '</span>';
     $('btnQrCancel').hidden = true;
+    renderLoginFallback('', '', '');
   }
 }
 async function refreshLogin(){
   try {
     const s = await api('/api/login/status');
     renderQr(s);
-    if (s.state === 'ok' || s.state === 'waiting' || s.state === 'starting') {
+    if (s.state === 'waiting' || s.state === 'starting') {
       if (!loginTimer) loginTimer = setInterval(pollLogin, 2000);
     }
   } catch(e) {}
@@ -654,13 +694,14 @@ async function pollLogin(){
     if (s.state === 'ok') {
       clearInterval(loginTimer); loginTimer = null; loginQrUrl = '';
       toast('登录成功'); loadAll();
-    } else if (s.state === 'failed' || s.state === 'idle') {
-      if (s.state === 'failed') { clearInterval(loginTimer); loginTimer = null; }
+    } else if (s.state === 'failed' || s.state === 'idle' || s.state === 'confirm') {
+      clearInterval(loginTimer); loginTimer = null;
     }
   } catch(e) {}
 }
 async function startQr(){
   $('btnQrStart').disabled = true; $('loginMsg').textContent = '正在生成二维码…';
+  loginQrUrl = ''; loginLinkUrl = ''; $('loginLink').innerHTML = '';
   try {
     const s = await api('/api/login/start', {method:'POST'});
     renderQr(s);
@@ -670,8 +711,9 @@ async function startQr(){
 }
 async function cancelQr(){
   try { await api('/api/login/cancel', {method:'POST'}); } catch(e) {}
-  clearInterval(loginTimer); loginTimer = null; loginQrUrl = '';
-  $('btnQrCancel').hidden = true; $('loginMsg').textContent = ''; $('loginState').textContent = '未登录'; $('loginDot').className = 'dot';
+  clearInterval(loginTimer); loginTimer = null; loginQrUrl = ''; loginLinkUrl = '';
+  $('btnQrCancel').hidden = true; $('loginMsg').innerHTML = ''; $('loginState').textContent = '未登录'; $('loginDot').className = 'dot';
+  $('loginLink').innerHTML = '';
   $('qrWrap').innerHTML = '<div class="qr-placeholder">未登录。点右侧「生成二维码」。</div>';
 }
 
